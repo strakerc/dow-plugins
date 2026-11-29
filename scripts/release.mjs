@@ -62,7 +62,14 @@ function skillFiles(p) {
 const state = PLUGINS.map((p) => {
   const mf = manifestPath(p);
   const json = JSON.parse(readFileSync(mf, "utf8"));
-  return { plugin: p, manifestPath: mf, json, current: json.version, skills: skillFiles(p) };
+  // The Codex manifest must carry the same version; a mismatch is drift to fix
+  // by hand first, not something a release should paper over.
+  const codexPath = join(ROOT, "plugins", p, ".codex-plugin", "plugin.json");
+  const codex = existsSync(codexPath) ? JSON.parse(readFileSync(codexPath, "utf8")).version : null;
+  if (codex !== null && codex !== json.version) {
+    fail(`${p}: .codex-plugin/plugin.json is ${codex} but .claude-plugin/plugin.json is ${json.version}. Make them agree first.`);
+  }
+  return { plugin: p, manifestPath: mf, codexPath: codex !== null ? codexPath : null, json, current: json.version, skills: skillFiles(p) };
 });
 
 console.log(`\n  dow-plugins release — root ${resolve(ROOT)}\n`);
@@ -135,6 +142,14 @@ for (const s of state) {
   const next = raw.replace(/("version"\s*:\s*")[^"]+(")/, `$1${versionArg}$2`);
   if (next === raw) fail(`could not rewrite the version in ${s.manifestPath}`);
   edits.push({ file: s.manifestPath, next, what: `plugin.json ${s.current} -> ${versionArg}` });
+
+  // The Codex manifest carries the same version, so it moves in the same edit.
+  if (s.codexPath) {
+    const craw = readFileSync(s.codexPath, "utf8");
+    const cnext = craw.replace(/("version"\s*:\s*")[^"]+(")/, `$1${versionArg}$2`);
+    if (cnext === craw) fail(`could not rewrite the version in ${s.codexPath}`);
+    edits.push({ file: s.codexPath, next: cnext, what: `codex plugin.json ${s.current} -> ${versionArg}` });
+  }
 
   for (const f of s.skills) {
     const txt = readFileSync(f, "utf8");

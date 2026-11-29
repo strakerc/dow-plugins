@@ -156,7 +156,8 @@ case for every skill, the footer, and every case where a wrong answer costs
 the league something. This is what the pre-push hook runs.
 **Full set** (`--full`, all 41): everything below.
 **The matrix: models × efforts.** Every run, including the push hook's,
-covers the models in `--models` (default `haiku,sonnet,opus`) under every
+covers the models in `--models` (default `haiku,sonnet,opus` and three Codex
+models; Fable and Astra with `--premium`) under every
 effort in `--efforts` (default `low,high`), one ledger entry per case per
 combination. **Every combination gates.** A case passes only when it passes
 under all of them; a failure under one is a failure of the case, and the fix

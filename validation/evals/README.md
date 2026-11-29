@@ -52,8 +52,8 @@ python3 validation/evals/run_headless.py --regrade 20260909-213359 --case picks-
 ```
 
 `validation/regress.py --evals` covers each model in its `--models` (default
-`haiku,sonnet,opus`) under each effort in `--efforts` (default `low,high`),
-every combination gating except the `--report-models` (default `haiku`,
+`haiku,sonnet,opus` and three Codex models; Fable and Astra with `--premium`) under each effort in `--efforts` (default `low,high`),
+every combination gating except the `--report-models` (default `haiku` and `codex:gpt-6-luna`,
 whose failures print as NOTE), by calling this runner once per combination; run
 directly, this runner covers the one `--model` at the one `--effort` given. A run skips every case whose recorded pass is still valid: the skills it
 covers, every skill's name and description, its own files, the mock files for

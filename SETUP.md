@@ -7,6 +7,11 @@ comes live from MyFantasyLeague — it holds no saved copy of the league.
 
 Ten minutes, two pastes, and one thing to get right before you start.
 
+**Claude or Codex, or both.** The same skills run in Claude and in OpenAI's
+Codex, with the same connector URL. The Claude steps are first. If you use
+Codex, skip to [Using Codex](#using-codex). Doing both is fine, and the two
+give the same answers because they read the same live data.
+
 ---
 
 ## Before you start: it has to be a personal Claude account
@@ -114,11 +119,52 @@ because someone did exactly that.
 
 ---
 
+## Using Codex
+
+Codex is OpenAI's agent app, and it comes with every ChatGPT plan, the free
+one included. Use the **Codex** app or the `codex` command line. Plain ChatGPT
+chat can't load these skills on a personal plan.
+
+**Step 1: add the skills.** In a terminal, run:
+
+```
+codex plugin marketplace add strakerc/dow-plugins
+```
+
+Then open **Plugins** in Codex and install **Dow league**. Install **Dow league
+lm** only if Straker has told you that you are an LM or hold the scheduler key.
+
+**Step 2: add your connector.** Use the same personal URL Straker sent you for
+Claude. If you don't have one yet, ask him. In Codex, open **Settings → MCP
+servers → Add server**, choose **Streamable HTTP**, name it `dow`, paste the
+URL, save, and restart Codex. From a terminal, this does the same:
+
+```
+codex mcp add dow --url "<your connector URL>"
+```
+
+**Step 3: check it works.** Start a new Codex chat and ask "What is my roster?"
+A good answer names your actual players.
+
+**Updates are not automatic in Codex.** Pull the latest skills now and then
+with:
+
+```
+codex plugin marketplace upgrade
+```
+
+Then start a new chat. The skills are tested on Claude. On Codex they are new,
+so tell Straker when an answer looks off.
+
+---
+
 ## When it does not work
 
-**Claude does not seem to know about the league at all**
+**Claude or Codex does not seem to know about the league at all**
 The connector is not set up, or you asked in a chat that started before you
-added it. Start a new chat first. If it still happens, re-check Step 2.
+added it. Start a new chat first. If it still happens, re-check Step 2. In
+Codex, restart the app after adding the server, and check that `codex mcp list`
+shows `dow`.
 
 **"Unknown tool"**
 This is a key problem, not a broken skill — a tool your key cannot reach reports
@@ -134,7 +180,8 @@ Team or Enterprise account. See the top of this page.
 
 **Something is out of date**
 Open **Manage marketplaces**, the **⋮** menu, then **Check for updates**. If you
-turned on automatic sync in Step 1 you should not need this.
+turned on automatic sync in Step 1 you should not need this. In Codex, run
+`codex plugin marketplace upgrade`.
 
 ---
 

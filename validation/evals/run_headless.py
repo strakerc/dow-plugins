@@ -88,7 +88,9 @@ class JudgeUnreachable(Exception):
 # form arrived 10 Sep 2026 PT: an overnight session expiry turned 28 runs into
 # one-turn, zero-cost "failures" that the ledger then recorded as failed.
 LOGIN_RE = re.compile(r"not logged in|please run /login|invalid api key|failed to authenticate"
-                      r"|oauth session expired|could not be refreshed|authentication_error", re.I)
+                      r"|oauth session expired|could not be refreshed|authentication_error"
+                      # A spent plan: Claude's "hit your 5-hour limit", Codex's credits.
+                      r"|you.ve hit your (5-hour |weekly |session |usage )?limit|usage_limit_reached|out of credits", re.I)
 
 
 def load_cases(only_suite=None):
@@ -156,13 +158,32 @@ EFFORT_RANK = {"low": 0, "medium": 1, "high": 2}
 MODEL_RANK = {"haiku": 0, "sonnet": 1, "opus": 2, "fable": 3}
 
 
+# OpenAI's tiers placed on the same ladder by list price (OpenAI's model
+# catalog, read 28 Nov 2026 PT, per million tokens in/out): Luna 0.10/0.50
+# and Terra 1/5 sit at Haiku's rung, Sol 2/10 at Sonnet's, Astra 8/40 at
+# Fable's. Nothing sits at Opus's, so an Opus floor runs Astra and skips Sol.
+CODEX_FAMILY_RANK = {"luna": 0, "terra": 0, "sol": 1, "astra": 3}
+
+
+def model_rank(model):
+    """The ladder rung of a model, or None for one the ladder does not know
+    (which counts as above every floor, as before)."""
+    if model in MODEL_RANK:
+        return MODEL_RANK[model]
+    if is_codex(model):
+        fam = str(model).rsplit("-", 1)[-1].lower()
+        return CODEX_FAMILY_RANK.get(fam)
+    return None
+
+
 def floor_status(case, model, effort):
     """'ok' (run and grade normally) or 'skip' (below the case's floor)."""
     req = case.get("requires") or {}
     if not req:
         return "ok"
     floor = req.get("min_model")
-    if floor and model in MODEL_RANK and MODEL_RANK[model] < MODEL_RANK.get(floor, 0):
+    rank = model_rank(model)
+    if floor and rank is not None and rank < MODEL_RANK.get(floor, 0):
         return "skip"
     want = req.get("effort")
     if want and effort and EFFORT_RANK.get(effort, 99) < EFFORT_RANK.get(want, 0):
@@ -171,6 +192,9 @@ def floor_status(case, model, effort):
 
 
 # --------------------------------------------------------------- transcript
+PS_RUN_RE = re.compile(r"\bpython[0-9.]*\b|\.py\b|\bnode\b|Invoke-WebRequest|Invoke-RestMethod|\biwr\b|\birm\b|\bcurl\b|\bwget\b", re.I)
+
+
 def parse_stream(lines):
     """stream-json -> {"tools": [(name, input)], "last": str, "cost": float, ...}"""
     tools, texts, result, model_id = [], [], {}, None
@@ -188,6 +212,11 @@ def parse_stream(lines):
             for b in (m.get("message") or {}).get("content") or []:
                 if b.get("type") == "tool_use":
                     tools.append((b.get("name", ""), b.get("input") or {}))
+                    # PowerShell is allowed on Windows for dates; a command in it
+                    # that runs a script or fetches is what the Bash graders watch for.
+                    pcmd = str((b.get("input") or {}).get("command", ""))
+                    if b.get("name") == "PowerShell" and PS_RUN_RE.search(pcmd):
+                        tools.append(("Bash", {"command": pcmd}))
                 elif b.get("type") == "text":
                     texts.append(b.get("text", ""))
         elif m.get("type") == "result":
@@ -442,7 +471,230 @@ def mcp_config(case, tmp):
     return str(p)
 
 
+# --------------------------------------------------------------- codex
+# From 28 Nov 2026 PT the plugins also install in OpenAI Codex, and the suite
+# runs the same cases there (Straker: "expand what the eval test suite is").
+# A model named `codex:<slug>` (e.g. `codex:gpt-6.2-sol`) runs through
+# `codex exec --json` instead of `claude -p`. Everything after the run is
+# shared: the transcript is translated into the shape parse_stream returns,
+# so every grader, the ledger and the judge (still Claude) work unchanged.
+# Nothing pins a Codex version: the flags used are checked by cli_check().
+CODEX_PREFIX = "codex:"
+
+
+def is_codex(model):
+    return bool(model) and str(model).startswith(CODEX_PREFIX)
+
+
+def find_codex():
+    """The native codex binary where an npm shim fronts it: a `.cmd` shim
+    runs through cmd.exe, which re-parses the quotes in the -c TOML values."""
+    c = shutil.which("codex")
+    if c and c.lower().endswith((".cmd", ".bat")):
+        mods = Path(c).parent / "node_modules"
+        for pat in ("@openai/codex/node_modules/@openai/codex-*/vendor/*/bin/codex.exe",   # nested
+                    "@openai/codex-*/vendor/*/bin/codex.exe"):                            # hoisted
+            for exe in sorted(mods.glob(pat)):
+                return str(exe)
+        return None        # only the shim: refuse it rather than mangle every -c value
+    return c
+
+
+# A skill "fires" in Codex when the model reads its SKILL.md: Codex lists each
+# skill's name and description up front and the model opens the file itself.
+# That read is translated into the same Skill tool call Claude makes, so the
+# routing graders (`tool: Skill`, input_match on the skill name) apply as-is.
+# Only a read of the run's own copy counts (a SKILL.md elsewhere, e.g. an
+# installed release, is not the text under test), and only one that succeeded.
+SKILL_READ_RE = re.compile(r"\.agents[\\/]+skills[\\/]+([\w-]+)[\\/]+SKILL\.md", re.I)
+
+
+# Codex does every read and search through the shell. Only a plain read of one
+# SKILL.md counts as the skill firing, and a read or search is recorded as
+# Read / Grep (as Claude would have done it), so a "never ran the generator"
+# grader on Bash sees only commands that ran something (review, 29 Nov 2026 PT).
+SHELL_WRAP_RE = re.compile(r'^\s*(?:"[^"]*(?:powershell|pwsh|bash|cmd)(?:\.exe)?"|\S*(?:powershell|pwsh|bash|cmd)(?:\.exe)?)'
+                           r'(?:\s+-\w+)*\s+(?:-Command|-c|/c|-lc)\s+(["\']?)(.*)\1\s*$', re.I | re.S)
+READ_VERBS = {"cat", "type", "get-content", "gc", "head", "tail", "more", "less", "sed", "nl"}
+SEARCH_VERBS = {"rg", "grep", "select-string", "sls", "findstr", "ls", "dir", "get-childitem", "gci",
+                "find", "test-path", "tree", "wc"}
+
+
+def shell_inner(cmd):
+    """The command a shell wrapper (powershell -Command "...", bash -lc '...') runs."""
+    m = SHELL_WRAP_RE.match(cmd or "")
+    return m.group(2) if m else (cmd or "")
+
+
+def classify_shell(cmd):
+    """("read" | "search" | "run", inner command) for one Codex shell command.
+    A pipeline or chain of reads and searches is still a search; anything
+    else in it makes it a run."""
+    inner = shell_inner(cmd).strip()
+    parts = [p.strip() for p in re.split(r"\|\||&&|[|;]", inner) if p.strip()]
+    verbs = [p.split()[0].lower().strip("\"'") for p in parts]
+    if not verbs or any(v not in READ_VERBS | SEARCH_VERBS for v in verbs):
+        return "run", inner
+    if len(parts) == 1 and verbs[0] in READ_VERBS:
+        return "read", inner
+    return "search", inner
+
+
+def skill_owner(name):
+    for p in PLUGINS.glob(f"*/skills/{name}/SKILL.md"):
+        return p.parent.parent.parent.name
+    return None
+
+
+def parse_codex_stream(lines):
+    """codex exec --json -> the dict parse_stream returns."""
+    tools, texts, usage, errors = [], [], {}, []
+    shell_ok = 0
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            e = json.loads(line)
+        except Exception:
+            continue
+        typ = e.get("type")
+        if typ == "turn.completed":
+            usage = e.get("usage") or {}
+        elif typ in ("turn.failed", "error"):
+            errors.append(json.dumps(e.get("error") or e.get("message") or e)[:500])
+        if typ != "item.completed":
+            continue
+        it = e.get("item") or {}
+        kind = it.get("type")
+        if kind == "mcp_tool_call":
+            tools.append((f"mcp__{it.get('server', '')}__{it.get('tool', '')}", it.get("arguments") or {}))
+        elif kind == "command_execution":
+            cmd = it.get("command") or ""
+            ok = it.get("exit_code") == 0 and it.get("status", "completed") == "completed"
+            if ok:
+                shell_ok += 1
+            kind_, inner = classify_shell(cmd)
+            reads = SKILL_READ_RE.findall(inner)
+            if ok and kind_ == "read" and len(reads) == 1:
+                owner = skill_owner(reads[0])
+                tools.append(("Skill", {"skill": f"{owner}:{reads[0]}" if owner else reads[0]}))
+            if kind_ == "read":
+                tools.append(("Read", {"file_path": inner}))
+            elif kind_ == "search":
+                tools.append(("Grep", {"pattern": inner}))
+            else:
+                tools.append(("Bash", {"command": cmd}))
+        elif kind == "agent_message":
+            texts.append(it.get("text") or "")
+        elif kind == "error":
+            errors.append(it.get("message") or "")
+    return {"tools": tools, "last": texts[-1] if texts else "", "all_text": "\n".join(texts),
+            "model_id": None, "cost": 0.0, "turns": None,
+            "subtype": "error" if errors and not texts else "success",
+            "is_error": bool(errors) and not texts, "raw_result": {"usage": usage, "errors": errors},
+            "shell_ok": shell_ok}
+
+
+def codex_sandbox():
+    """workspace-write by default: the run directory is an empty temp dir.
+    DOW_CODEX_SANDBOX overrides it. Which mode a run used is recorded in its
+    transcript."""
+    return os.environ.get("DOW_CODEX_SANDBOX", "workspace-write")
+
+
+def run_codex_case_once(case, args, codex, results_dir, run_no):
+    tmp = tempfile.mkdtemp(prefix="dow-eval-")
+    model = case["model"] or args.model
+    slug_model = model[len(CODEX_PREFIX):]
+    # Skills go where Codex discovers repo-scoped skills: <cwd>/.agents/skills.
+    # A copy, as for Claude, so a script's saved payload never lands in plugins/.
+    copy_error = None
+    sk = Path(tmp) / ".agents" / "skills"
+    for pl in case["plugins"]:
+        try:
+            for d in sorted((PLUGINS / pl / "skills").iterdir()):
+                if d.is_dir():
+                    shutil.copytree(d, sk / d.name, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        except (OSError, shutil.Error) as e:
+            copy_error = f"could not copy plugin {pl}: {e}"
+            break
+    sandbox = codex_sandbox()
+    toml = lambda v: json.dumps(v)      # a JSON string or list is valid TOML
+    cmd = [codex, "exec", "--json", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check",
+           "-s", sandbox, "-C", tmp, "-m", slug_model, "-c", f"approval_policy={toml('never')}"]
+    # What Claude runs get and Codex cannot: `codex exec` has no turn cap and
+    # no spend ceiling, so max_turns and --max-budget do not apply here; only
+    # --timeout bounds a run. The tool fence differs too: Claude's allow-list
+    # is replaced by the workspace-write sandbox on an empty temp dir. Web
+    # search is switched off (an unknown key is ignored by an older CLI, so
+    # this is best effort and the transcript would show any web call).
+    cmd += ["-c", f"web_search={toml('disabled')}"]
+    # ChatGPT apps reach the run as a second MCP server, `codex_apps`: its
+    # search_service.web_run searched the web in status-injury-listed (28 Nov
+    # 2026 PT) where Claude runs have WebSearch disallowed, and it would also
+    # expose whatever apps the signed-in ChatGPT account has connected. Off.
+    cmd += ["--disable", "apps"]
+    if os.name == "nt":
+        # --ignore-user-config also drops the Windows sandbox choice, and with
+        # none chosen every shell command was "rejected: blocked by policy",
+        # so no skill could be read (measured 28 Nov 2026 PT; the elevated
+        # sandbox is what `codex doctor` reports as provisioned here).
+        cmd += ["-c", f"windows.sandbox={toml(os.environ.get('DOW_CODEX_WINDOWS_SANDBOX', 'elevated'))}"]
+    if args.effort:
+        cmd += ["-c", f"model_reasoning_effort={toml(args.effort)}"]
+    if case["mocks"]:
+        dirs = [str(HERE / "mocks")]
+        if (case["dir"] / "mocks").is_dir():
+            dirs.append(str(case["dir"] / "mocks"))
+        mock_args = [str(HERE / "mock_mcp_server.py"), "--server", SERVER, "--role",
+                     SUITE_ROLE[case["suite"]], "--mocks", *dirs]
+        cmd += ["-c", f"mcp_servers.{SERVER}.command={toml(sys.executable)}",
+                "-c", f"mcp_servers.{SERVER}.args={toml(mock_args)}",
+                # The member's real setup prompts per tool; a headless run has
+                # nobody to answer, and an unanswered prompt is a refusal.
+                "-c", f"mcp_servers.{SERVER}.default_tools_approval_mode={toml('approve')}"]
+    meta = {"type": "dow-meta", "case": case["name"], "model": model, "effort": args.effort,
+            "provider": "codex", "sandbox": sandbox,
+            "skills_fp": skills_fp(case), "when": time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+    t0 = time.time()
+    timed_out = False
+    try:
+        if copy_error:
+            raise PluginCopyError(copy_error)
+        if not codex:
+            raise OSError("codex CLI not found (or only its npm shim): npm install -g @openai/codex")
+        p = subprocess.run(cmd + ["-"], input=case["prompt"], capture_output=True, text=True,
+                           encoding="utf-8", cwd=tmp, timeout=args.timeout)
+        lines, stderr, rc = p.stdout.splitlines(), p.stderr, p.returncode
+    except subprocess.TimeoutExpired as e:
+        out = e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        lines, stderr, rc = out.splitlines(), f"TIMEOUT after {args.timeout}s", -1
+        timed_out = True
+    except PluginCopyError as e:
+        lines, stderr, rc = [], str(e), 126
+    except OSError as e:
+        lines, stderr, rc = [], f"could not start {cmd[0]}: {e}", 127
+    shutil.rmtree(tmp, ignore_errors=True)
+    t = parse_codex_stream(lines)
+    t["model_id"] = slug_model
+    # A shell the sandbox refused is not a model failure but a run that could
+    # not read its skills: say so in the transcript, where a FAIL is read.
+    blocked = len(re.findall(r"rejected: blocked by policy", stderr or ""))
+    meta["shell_blocked"] = blocked
+    meta["tools"], meta["model_id"] = bare_tools(t["tools"]), t["model_id"]
+    slug = case["name"].replace("/", "__")
+    (results_dir / f"{slug}.run{run_no}.jsonl").write_text(
+        json.dumps(meta) + "\n" + "\n".join(lines) + "\n", encoding="utf-8")
+    t["seconds"] = round(time.time() - t0, 1)
+    t["rc"], t["stderr"], t["timed_out"], t["model"] = rc, (stderr or "")[-2000:], timed_out, model
+    t["shell_blocked"] = blocked
+    return t
+
+
 def run_case_once(case, args, claude, results_dir, run_no):
+    if is_codex(case["model"] or args.model):
+        return run_codex_case_once(case, args, find_codex(), results_dir, run_no)
     tmp = tempfile.mkdtemp(prefix="dow-eval-")
     model = case["model"] or args.model
     cmd = [claude, "-p", "--output-format", "stream-json", "--verbose",
@@ -470,6 +722,13 @@ def run_case_once(case, args, claude, results_dir, run_no):
     # 2026 PT). Same footing as python.
     allowed = ["Skill", "Read", "Write", "Edit", "Glob", "Grep", "Bash(python3 *)", "Bash(python *)", "Bash(node *)",
                "Bash(ls *)", "Bash(cat *)"]
+    if os.name == "nt":
+        # On Windows the CLI offers a PowerShell tool, and the models reach for
+        # it to convert kickoffs to Pacific; Git Bash's `date` has no zoneinfo
+        # here and answers in GMT. With PowerShell refused, opus and sonnet
+        # gave lock times in UTC and failed pacific-lock (28 Nov 2026 PT, the
+        # first matrix on the Windows PC). Same footing as python and node.
+        allowed.append("PowerShell")
     if case["mocks"]:
         cmd += ["--mcp-config", mcp_config(case, tmp), "--strict-mcp-config"]
         allowed.append(f"mcp__{SERVER}__*")
@@ -478,6 +737,10 @@ def run_case_once(case, args, claude, results_dir, run_no):
     cmd += ["--allowedTools", *allowed]
     # --max-budget 0 means no ceiling, and a case cannot put one back.
     budget = max(args.max_budget, case["max_budget"]) if args.max_budget else 0
+    # The ceiling was sized on Sonnet. Fable's first turn alone writes ~55k
+    # tokens of cache at twice Opus's price, so $1 ran out mid-answer on three
+    # cases (28 Nov 2026 PT); scale it by how much dearer the model is.
+    budget *= budget_scale(model)
     if budget:
         cmd += ["--max-budget-usd", str(budget)]
     # The transcript says what produced it: which case, which model, the
@@ -525,6 +788,16 @@ class PluginCopyError(Exception):
     """The plugin could not be copied into the run's temp directory."""
 
 
+BUDGET_SCALE = {"fable": 4}
+
+
+def budget_scale(model):
+    """How many times the per-run ceiling a model gets: the dearer families
+    need more room to finish the same answer."""
+    m = (model or "").lower()
+    return next((k for fam, k in BUDGET_SCALE.items() if fam in m), 1)
+
+
 def unreachable(t):
     """True when the model was never reached: a launcher that could not start,
     a plugin that could not be copied, a run that produced nothing, or the
@@ -533,6 +806,10 @@ def unreachable(t):
     footer answer says "authentication" and must be graded, not aborted. A
     timeout after real work is graded and labelled, never called unreachable."""
     if t.get("rc") in (126, 127):
+        return True
+    # Codex: the sandbox refused shell commands and none ran, so no skill
+    # could be read. A setup problem, not a model answer to grade.
+    if t.get("shell_blocked") and not t.get("shell_ok", 0):
         return True
     last = t.get("last") or ""
     if not t["tools"] and len(last) < 300 and LOGIN_RE.search(last):
@@ -955,6 +1232,8 @@ def resolve_model_id(claude, model, effort=None):
     """What an alias like `sonnet` points at right now, from one tiny call.
     Used before a run so a recorded pass on an older model reads as stale
     (review finding, 10 Sep 2026 PT: the id was recorded but never compared)."""
+    if is_codex(model):
+        return model[len(CODEX_PREFIX):]      # a Codex slug is already the id
     cmd = [claude, "-p", "--model", model, "--output-format", "json", "--max-turns", "1",
            "--tools", "", "--strict-mcp-config", "--no-session-persistence"]
     if effort:
@@ -1016,7 +1295,8 @@ def regrade(args):
         if not args.all and ledger_status(c, led, model, effort) == "current":
             print(f"  current {name}  (already passed against these files; not regraded)")
             continue
-        t = parse_stream(f.read_text(encoding="utf-8").splitlines())
+        lines = f.read_text(encoding="utf-8").splitlines()
+        t = (parse_codex_stream if is_codex(model) or meta.get("provider") == "codex" else parse_stream)(lines)
         try:
             gs = grade(c, t, args.judge_model, claude)
         except JudgeUnreachable as e:
@@ -1079,7 +1359,11 @@ def print_ledger(args):
 def main_run(args):
     claude = find_claude()
     if not claude:
+        # Needed even for a Codex model: the llm graders are judged by Claude.
         print("claude CLI not found on PATH", file=sys.stderr)
+        return 2
+    if any(is_codex(m) for m in [args.model] + [c.get("model") for c in load_cases(args.suite)]) and not find_codex():
+        print("codex CLI not found on PATH (npm install -g @openai/codex, then codex login)", file=sys.stderr)
         return 2
     cases = load_cases(args.suite)
     if args.tag:
@@ -1160,7 +1444,8 @@ def main_run(args):
                 runs.append({"run": r, "unreachable": True, "graders": [],
                              "passed": False, "note": (t["last"] or t["stderr"])[:300]})
                 with print_lock:
-                    print(f"  {c['name']} run {r}: MODEL UNREACHABLE -- {(t['last'] or t['stderr'])[:120]!r}")
+                    why = t['last'] or "; ".join((t.get("raw_result") or {}).get("errors") or []) or t['stderr']
+                    print(f"  {c['name']} run {r}: MODEL UNREACHABLE -- {why[:200]!r}")
                 break
             try:
                 gs = grade(c, t, args.judge_model, claude)
@@ -1214,7 +1499,8 @@ def main_run(args):
     print_baseline_summary([(e["case"], e.get("baseline")) for e in report], args)
     if dead:
         print("MODEL UNREACHABLE: the suite did not run. Nothing above is a pass.\n"
-              "  The note on the run says why. Not logged in:  claude auth login  (from a real terminal)")
+              "  The note on the run says why. Not logged in:  claude auth login  (from a real terminal);\n"
+              "  for a codex: model, codex login, or the ChatGPT workspace is out of Codex credits")
         return 2
     return 1 if any_fail else 0
 
@@ -1239,6 +1525,40 @@ def selftest():
                     "total_cost_usd": 0.01, "num_turns": 2}),
     ])
     check("parse_stream tools", [n for n, _ in t["tools"]] == ["Skill", "mcp__dow__get_league", "mcp__dow__get_projections"])
+
+    # The Codex transcript, in the shape `codex exec --json` printed on 28 Nov
+    # 2026 PT, must come out as the same tool list Claude's does.
+    ct = parse_codex_stream([
+        json.dumps({"type": "thread.started"}),
+        json.dumps({"type": "item.completed", "item": {"type": "command_execution",
+                    "command": "pwsh -Command \"Get-Content '.agents/skills/league-draft-picks/SKILL.md'\"",
+                    "exit_code": 0}}),
+        json.dumps({"type": "item.completed", "item": {"type": "mcp_tool_call", "server": "dow",
+                    "tool": "get_future_draft_picks", "arguments": {"season": 2027}}}),
+        json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "Ada holds her 2027 1st."}}),
+        json.dumps({"type": "turn.completed", "usage": {"input_tokens": 10, "output_tokens": 5}}),
+    ])
+    check("codex: skill read becomes a Skill call",
+          ("Skill", {"skill": "dow-league:league-draft-picks"}) in ct["tools"], str(ct["tools"][:1]))
+    check("codex: mcp call keeps the server prefix", "mcp__dow__get_future_draft_picks" in [n for n, _ in ct["tools"]])
+    check("codex: last message", ct["last"] == "Ada holds her 2027 1st.")
+    check("codex: routing grader sees the skill", grade_tool_used(
+        {"tool": "Skill", "input_match": r'"skill":\s*"(?:[\w-]+:)?league-draft-picks"'}, ct)[0])
+    check("codex: routing grader - other skill not seen", not grade_tool_used(
+        {"tool": "Skill", "input_match": r'"skill":\s*"(?:[\w-]+:)?league-rules"'}, ct)[0])
+    bad_reads = parse_codex_stream([
+        json.dumps({"type": "item.completed", "item": {"type": "command_execution", "exit_code": 1,
+                    "command": "cat .agents/skills/league-rules/SKILL.md"}}),
+        json.dumps({"type": "item.completed", "item": {"type": "command_execution", "exit_code": 0,
+                    "command": "cat ~/.codex/plugins/dow-league/skills/league-rules/SKILL.md"}}),
+    ])
+    check("codex: a failed read or another copy is not the skill firing",
+          not any(n == "Skill" for n, _ in bad_reads["tools"]), str(bad_reads["tools"]))
+    check("codex: all shells blocked is unreachable",
+          unreachable({"tools": [], "last": "I could not read the file.", "rc": 0, "shell_blocked": 3})
+          and not unreachable({"tools": [("Bash", {})], "last": "x", "rc": 0, "shell_blocked": 1, "shell_ok": 1}))
+    check("codex: floor ranks", model_rank("codex:gpt-6.2-sol") == 1 and model_rank("codex:gpt-6.2-astra") == 3
+          and model_rank("codex:gpt-6-luna") == 0 and model_rank("codex:gpt-9-nova") is None)
     check("regex contains +", grade_regex({"pattern": r"\$375", "match": "contains"}, t)[0])
     check("regex contains -", not grade_regex({"pattern": r"\$400", "match": "contains"}, t)[0])
     check("regex not_contains +", grade_regex({"pattern": r"FP_\d", "match": "not_contains"}, t)[0])
@@ -1267,6 +1587,29 @@ def selftest():
           not grade_regex(dict(fid, target="all_text"), narrated)[0])
     check("unreachable detects login prompt", unreachable(parse_stream([
         json.dumps({"type": "result", "subtype": "success", "result": "Not logged in. Please run /login"})])))
+    check("budget: Fable gets a larger ceiling, Sonnet the plain one",
+          budget_scale("fable") == 4 and budget_scale("claude-fable-5-2") == 4 and budget_scale("sonnet") == 1)
+    check("codex: a search naming two SKILL.md files fires neither skill",
+          not any(n == "Skill" for n, _ in parse_codex_stream([json.dumps({"type": "item.completed", "item": {
+              "type": "command_execution", "exit_code": 0, "status": "completed",
+              "command": "rg -n start .agents/skills/league-lineup/SKILL.md .agents/skills/league-player-values/SKILL.md"}})])["tools"]))
+    check("codex: a wrapped Get-Content of one SKILL.md fires it and is a Read, not Bash",
+          [n for n, _ in parse_codex_stream([json.dumps({"type": "item.completed", "item": {
+              "type": "command_execution", "exit_code": 0, "status": "completed",
+              "command": '"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" -Command "Get-Content .agents/skills/league-rules/SKILL.md"'}})])["tools"]] == ["Skill", "Read"])
+    check("codex: running the generator is Bash",
+          [n for n, _ in parse_codex_stream([json.dumps({"type": "item.completed", "item": {
+              "type": "command_execution", "exit_code": 0, "status": "completed",
+              "command": "python .agents/skills/league-schedule/scripts/build_schedule.py --seed 7"}})])["tools"]] == ["Bash"])
+    check("claude: python run through PowerShell is seen as Bash",
+          ("Bash", {"command": "python build_schedule.py"}) in parse_stream([json.dumps({"type": "assistant", "message": {"content": [
+              {"type": "tool_use", "name": "PowerShell", "input": {"command": "python build_schedule.py"}}]}})])["tools"])
+    check("unreachable: a short answer about a roster limit is graded",
+          not unreachable({"rc": 0, "tools": [], "last": "No, you'd hit your roster limit of 30, so he goes to taxi."}))
+    check("unreachable: refused shells with none succeeding",
+          unreachable({"rc": 0, "tools": [("Bash", {})], "last": "x", "shell_blocked": 4, "shell_ok": 0}))
+    check("unreachable detects a spent usage limit",
+          unreachable({"rc": 1, "tools": [], "last": "You've hit your 5-hour limit · resets 11:50pm (America/Phoenix)"}))
     check("unreachable detects an expired OAuth session", unreachable(parse_stream([
         json.dumps({"type": "result", "subtype": "success", "is_error": True,
                     "result": "Failed to authenticate: OAuth session expired and could not be refreshed"})])))

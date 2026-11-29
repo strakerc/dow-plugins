@@ -1,0 +1,18 @@
+{
+  "name": "dynasty-of-whiners",
+  "interface": { "displayName": "Dynasty of Whiners" },
+  "plugins": [
+    {
+      "name": "dow-league",
+      "source": { "source": "local", "path": "./plugins/dow-league" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    },
+    {
+      "name": "dow-league-lm",
+      "source": { "source": "local", "path": "./plugins/dow-league-lm" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

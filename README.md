@@ -1,8 +1,8 @@
-# Dynasty of Whiners — Claude plugins
+# Dynasty of Whiners — Claude and Codex plugins
 
-Two Claude plugins for a 12-team dynasty fantasy football league
+Two plugins for a 12-team dynasty fantasy football league
 (MyFantasyLeague `29557`). This repository is the **marketplace**: add it in
-Claude and both plugins appear, with updates pulled from here.
+Claude or in OpenAI Codex and both plugins appear, with updates pulled from here.
 
 ## Install
 
@@ -42,7 +42,8 @@ plugins/dow-league-lm/             LM package
 validation/                        the regression gate; ships to nobody
 ```
 
-Each plugin has `.claude-plugin/plugin.json` and a `skills/` directory; skills
+Each plugin has `.claude-plugin/plugin.json` (Claude), `.codex-plugin/plugin.json`
+(Codex, listed by `.agents/plugins/marketplace.json`) and one shared `skills/` directory; skills
 that need one carry a `scripts/` folder beside their `SKILL.md`.
 
 ## A convention that looks like a typo and is not

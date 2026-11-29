@@ -22,7 +22,9 @@ get the same answer and can compare working.
 
 The skills reach MFL through a gateway that issues one key per owner. After
 installing this plugin, add the connector URL Straker sent you at
-**claude.ai → Customize → Connectors**. The plugin itself carries no key.
+**claude.ai → Customize → Connectors** (or, in Codex, at **Settings → MCP
+servers**). The plugin itself carries no key. Full steps for both are in the
+repo's `SETUP.md`.
 
 **Do this on a personal Claude account.** Team and Enterprise members cannot add
 their own connectors — an admin has to — so on a work account the option is

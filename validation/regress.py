@@ -73,6 +73,9 @@ os.chdir(ROOT)
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 PY = sys.executable
 CLAUDE = shutil.which("claude") or str(Path.home() / ".local" / "bin" / "claude")
+sys.path.insert(0, str(Path(__file__).resolve().parent / "evals"))
+from run_headless import find_codex          # the binary the runner itself will use
+CODEX = find_codex() or "codex"
 EARLY_ACCESS = re.compile(r"^`plugin eval` is currently in early access\s*$", re.M)
 # The matrix every eval run covers: models x efforts. Owners on claude.ai may
 # be on any model at any effort, so the cases run under each combination, and
@@ -94,8 +97,30 @@ EARLY_ACCESS = re.compile(r"^`plugin eval` is currently in early access\s*$", re
 # prose -- a capability gap, not a regression signal. Straker's fallback,
 # chosen after that lever was tried: "Haiku runs and reports but does not
 # gate." Move it to gating by taking it out of REPORT_MODELS.
-DEFAULT_MODELS = "haiku,sonnet,opus"
-REPORT_MODELS = "haiku"
+#
+# OPENAI CODEX JOINED THE MATRIX 28 Nov 2026 PT, when the plugins started
+# installing in Codex too. A `codex:` model runs through `codex exec`
+# (run_headless.py, "codex"). The newest model of each family Codex offers:
+# Astra (OpenAI's flagship, priced like Fable), Sol (its everyday model,
+# priced like Sonnet), Terra and Luna (its efficient tiers; Luna the
+# cheapest). Straker's bar, the same day: "the lowest tier model is
+# report-only, but the others block" -- Luna sits where haiku does. Older
+# versions in Codex's picker are not tested: members pick the newest, and
+# OpenAI retires the old ones from Codex on a schedule. When a family ships
+# a new version, move its entry here.
+#
+# PREMIUM, OPT-IN (Straker, 28 Nov 2026 PT): "Claude should run Fable as
+# well. Just use the latest version (no pinned version). If cost is an issue,
+# have Fable and Astra be opt-in." `fable` is the CLI alias, so it follows the
+# newest Fable (claude-fable-5-2 that day). The two flagships are the costliest
+# rows by far, so they run only when asked: --premium, or DOW_EVAL_PREMIUM=1
+# (how it reaches the pre-push hook), and the push question asks every time.
+# When they run, they gate like any other model.
+CLAUDE_MODELS = "haiku,sonnet,opus"
+CODEX_MODELS = "codex:gpt-6.2-sol,codex:gpt-6.1-terra,codex:gpt-6-luna"
+PREMIUM_MODELS = "fable,codex:gpt-6.2-astra"
+DEFAULT_MODELS = f"{CLAUDE_MODELS},{CODEX_MODELS}"
+REPORT_MODELS = "haiku,codex:gpt-6-luna"
 DEFAULT_EFFORTS = "low,high"
 # ORDER AND FAIL-FAST. Straker, 13 Sep 2026 PT, after a day in which every red
 # matrix kept running its remaining stages on combinations that were going to
@@ -109,7 +134,11 @@ DEFAULT_EFFORTS = "low,high"
 # same by hand. The cost table is relative, from per-case costs measured that
 # day (sonnet low ~0.2, sonnet high ~0.35, opus low ~0.5, opus high ~0.7,
 # haiku ~0.1); a model it does not know sorts last among the gating stages.
-MODEL_COST = {"haiku": 1, "sonnet": 3, "opus": 6, "fable": 12}
+MODEL_COST = {"haiku": 1, "sonnet": 3, "opus": 6, "fable": 12,
+              # Codex runs come off the ChatGPT plan's Codex limits, not
+              # dollars; ordered by OpenAI list price relative to the above.
+              "codex:gpt-6-luna": 0.5, "codex:gpt-6.1-terra": 1.5,
+              "codex:gpt-6.2-sol": 3, "codex:gpt-6.2-astra": 12}
 EFFORT_COST = {"low": 1.0, "medium": 1.4, "high": 1.7}
 GATE_MODEL = "sonnet"       # the default for a single-model run and for regrades
 DEFAULT_EFFORT = "low"      # the default for a single run (--efforts '')
@@ -306,7 +335,10 @@ def stage_evals(args, gates=True):
         except OSError:
             pass
     if p.returncode == 2:
-        say("evals", "FAIL", "model unreachable -- `claude auth login` in a real terminal, then re-run")
+        fix = ("`codex login`, or wait for the ChatGPT plan's Codex limits to reset"
+               if str(args.model).startswith("codex:") else
+               "`claude auth login` in a real terminal, or wait for the usage limit to reset")
+        say("evals", "FAIL", f"model unreachable -- {fix}, then re-run")
         return 2
     label = f"evals[{args.model}@{args.effort}]" if (args.models or args.efforts) else "evals"
     detail = ("headless skill evals, " + ("all cases" if args.full else "gate tag")
@@ -322,6 +354,44 @@ def stage_evals(args, gates=True):
     return p.returncode
 
 
+# --------------------------------------------------------------- the CLIs
+# The suite depends on two CLIs and pins neither (Straker, 28 Nov 2026 PT:
+# "we also don't want to be locked in to particular versions"). Instead of a
+# version, each run checks that what it uses is there: the program, a login,
+# and every flag the runner passes. The versions found are printed, so a
+# result can be traced to the CLI that produced it. `claude` is always needed
+# (it also judges the llm graders); `codex` only when a codex: model runs.
+CODEX_FLAGS = ("--json", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "--sandbox", "--cd",
+               "--model", "--config", "--disable")
+
+
+def cli_preflight(models):
+    """[] when every CLI the models need is present, logged in and has the
+    flags the runner uses; otherwise one line per problem."""
+    probs = []
+    p = run([CLAUDE, "--version"], capture=True, timeout=60)
+    if p.returncode != 0:
+        probs.append("claude CLI not runnable: install Claude Code and run `claude auth login`")
+    else:
+        print(f"  claude {p.stdout.strip()}")
+    if any(m.startswith("codex:") for m in models):
+        p = run([CODEX, "--version"], capture=True, timeout=60)
+        if p.returncode != 0:
+            probs.append("codex CLI not runnable: `npm install -g @openai/codex`, then `codex login`"
+                         if CODEX != "codex" or not shutil.which("codex") else
+                         "only the npm `codex` shim was found, not the native codex binary it wraps: "
+                         "reinstall `@openai/codex` so its platform package is present")
+            return probs
+        print(f"  {p.stdout.strip()}")
+        if run([CODEX, "login", "status"], capture=True, timeout=60).returncode != 0:
+            probs.append("codex CLI is not logged in: run `codex login`")
+        h = run([CODEX, "exec", "--help"], capture=True, timeout=60)
+        missing = [f for f in CODEX_FLAGS if f not in (h.stdout or "")]
+        if missing:
+            probs.append(f"this codex CLI's `exec` lacks {', '.join(missing)}: the runner needs updating for it")
+    return probs
+
+
 def evals_matrix(args):
     """Every model in args.models under every effort in args.efforts, one
     ledger entry per case per combination, and every combination not in
@@ -329,11 +399,23 @@ def evals_matrix(args):
     1 = failed). A report model's failures print as NOTE and count 0. Empty
     --models or --efforts falls back to --model / --effort alone."""
     models = [x.strip() for x in (args.models or "").split(",") if x.strip()] or [args.model]
+    probs = cli_preflight(models)
+    if probs:
+        say("clis", "FAIL", "; ".join(probs))
+        return 2                       # nothing could run: unreachable, never a pass
+    say("clis", "PASS", "the CLIs every model in the matrix needs are present, logged in, and carry the flags used")
     efforts = [x.strip() for x in (args.efforts or "").split(",") if x.strip()] or [args.effort]
     report = {x.strip() for x in (args.report_models or "").split(",") if x.strip()}
     combos = sorted(((m, e) for m in models for e in efforts), key=matrix_cost)
-    gating = [c for c in combos if c[0] not in report]
-    reporting = [c for c in combos if c[0] in report]
+    # Astra runs after everything, report models included (Straker, 28 Nov 2026
+    # PT: "Make sure Astra runs last so as not to burn through all of my
+    # credits I have on my lower tier plan with OpenAI"). A fail-fast stop
+    # anywhere earlier then never reaches it.
+    # Fable too, "again at the end" (same evening): the opt-in flagships last.
+    last = {m for m in models if "astra" in m.lower() or "fable" in m.lower()}
+    gating = [c for c in combos if c[0] not in report and c[0] not in last]
+    reporting = [c for c in combos if c[0] in report and c[0] not in last] + \
+                [c for c in combos if c[0] in last]
     fail_fast = not getattr(args, "no_fail_fast", False) and not getattr(args, "post_push", False)
     print("  matrix order: " + ", ".join(f"{m}@{e}" for m, e in gating + reporting)
           + ("  (fail-fast: stops at the first red gating stage)" if fail_fast else "  (every stage runs)"))
@@ -489,6 +571,9 @@ def main():
                          "combination gates unless the model is in --report-models. --models '' runs --model alone")
     ap.add_argument("--report-models", default=REPORT_MODELS,
                     help=f"models that run and report but never gate (default {REPORT_MODELS}); '' makes every model gate")
+    ap.add_argument("--premium", action="store_true",
+                    default=os.environ.get("DOW_EVAL_PREMIUM", "").strip().lower() in ("1", "true", "yes"),
+                    help=f"also run the opt-in flagships ({PREMIUM_MODELS}); default: DOW_EVAL_PREMIUM=1")
     ap.add_argument("--judge-model", default="sonnet")
     ap.add_argument("--no-fail-fast", action="store_true",
                     help="run every model x effort stage even after a gating stage fails "
@@ -517,8 +602,13 @@ def main():
         if args.scope == "relevant" and (args.post_push or args.all):
             scope_error("--post-push and --all test everything; they cannot be combined with the relevant scope")
     args.changed_skills = None
+    if args.premium:
+        have = [m for m in args.models.split(",") if m]
+        args.models = ",".join(have + [m for m in PREMIUM_MODELS.split(",") if m not in have])
 
     print(f"dow-plugins regression gate -- {ROOT}")
+    if not args.premium and args.models == DEFAULT_MODELS:
+        print(f"  opt-in flagships not in this run ({PREMIUM_MODELS}): --premium or DOW_EVAL_PREMIUM=1 adds them")
     if args.pre_push:
         rc = pre_push(args, *args.pre_push)
         print_summary(("PASS" if rc == 0 else "FAIL") + " (pre-push)")

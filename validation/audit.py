@@ -126,6 +126,49 @@ report("no phone numbers or emails in any tracked file", bad, ctl_phone and ctl_
 bad = [f for f in FILES if "__pycache__" in f or f.endswith(".pyc")]
 report("no __pycache__ or *.pyc tracked", bad, True)
 
+# --- 5b. Claude and Codex manifests agree -----------------------------------
+# From 28 Nov 2026 PT the plugins install in Codex too, from the same skills/.
+# Each plugin's two manifests must name, describe and version it identically,
+# and both marketplaces must list the same plugins at the same paths, or the
+# two apps quietly drift apart.
+MANIFEST_FIELDS = ("name", "description", "version")
+
+def manifest_drift(claude, codex):
+    return [k for k in MANIFEST_FIELDS if claude.get(k) != codex.get(k)]
+
+def market_entries(path, codex):
+    j = json.loads(io.open(path, encoding="utf-8").read())
+    out = {}
+    for p in j.get("plugins", []):
+        src = p.get("source")
+        if isinstance(src, dict):
+            src = src.get("path")
+        out[p["name"]] = os.path.normpath(src or "")
+    return out
+
+bad = []
+for pkg in sorted(os.listdir("plugins")):
+    a = f"plugins/{pkg}/.claude-plugin/plugin.json"
+    b = f"plugins/{pkg}/.codex-plugin/plugin.json"
+    if not os.path.isfile(a):
+        continue
+    if not os.path.isfile(b):
+        bad.append(f"{b} -- missing; Codex cannot install {pkg}")
+        continue
+    ja = json.loads(io.open(a, encoding="utf-8").read())
+    jb = json.loads(io.open(b, encoding="utf-8").read())
+    for k in manifest_drift(ja, jb):
+        bad.append(f"{pkg} -- '{k}' differs between .claude-plugin and .codex-plugin")
+ca = market_entries(".claude-plugin/marketplace.json", False)
+cb = market_entries(".agents/plugins/marketplace.json", True)
+if ca != cb:
+    bad.append(f"marketplaces disagree -- Claude lists {sorted(ca.items())}, Codex lists {sorted(cb.items())}")
+control = (manifest_drift({"name": "x", "description": "d", "version": "1.0.0"},
+                          {"name": "x", "description": "d", "version": "1.0.1"}) == ["version"]
+           and manifest_drift({"name": "x", "description": "d", "version": "1"},
+                              {"name": "x", "description": "d", "version": "1"}) == [])
+report("Claude and Codex manifests and marketplaces agree", bad, control)
+
 # --- 6. stated counts match reality -----------------------------------------
 def skills_in(pkg):
     d = f"plugins/{pkg}/skills"

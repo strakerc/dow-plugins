@@ -8,6 +8,31 @@ A **Claude plugin marketplace**, not an application. `.claude-plugin/marketplace
 lists two plugins under `plugins/`; people add this repo's URL in Claude and install
 from it, so every commit here loads as instructions inside other owners' accounts.
 
+**The same plugins also install in OpenAI Codex** (from 28 Nov 2026 PT, Straker:
+"users can have both"). `.agents/plugins/marketplace.json` is the Codex
+marketplace, and each plugin has a `.codex-plugin/plugin.json` beside its
+`.claude-plugin/plugin.json`. Both read the one `skills/` directory, so there is
+no second copy of any skill. Keep the two manifests' names, descriptions and
+versions in step (`scripts/release.mjs` bumps both). The skill footer gives the
+connector fix for both apps.
+
+**The eval matrix covers Codex too** (same date). A model named `codex:<slug>`
+runs through `codex exec` instead of `claude -p`, with the same cases, mocks
+and graders; a Codex read of a `SKILL.md` counts as the skill firing
+(`run_headless.py`, "codex"). The judge is still Claude. The defaults in
+`regress.py` add the newest model of each Codex family: `gpt-6.2-sol`
+(priced like Sonnet), `gpt-6.1-terra` and `gpt-6-luna`. Luna is report-only,
+as haiku is (Straker: "the lowest tier model is report-only, but the others
+block"). **The two flagships, `fable` (the CLI alias, so always the newest
+Fable) and `gpt-6.2-astra` (priced like Fable), are opt-in** (Straker, same
+evening: "If cost is an issue, have Fable and Astra be opt-in"): `--premium`
+or `DOW_EVAL_PREMIUM=1`, and when they run they gate. The push question
+below asks about them every time. Both CLIs are dependencies
+with no version pinned: each `--evals` run first checks that `claude` and
+`codex` are installed, logged in and carry the flags the runner uses
+(`cli_preflight`), and prints the versions it found. Codex runs come off
+Straker's ChatGPT plan's Codex limits, not dollars.
+
 The deliverable is almost entirely **prose**: fifteen `SKILL.md` files. The four Python
 scripts are optional accelerators — each skill states what to do when its script is
 absent, because an account-saved copy of a skill ships without `scripts/`. Keep that
@@ -24,8 +49,8 @@ account copies were deleted 6 Sep 2026. Edit here, never there.
 
 There is no build and no dependency manifest. The test suite is `validation/`,
 described in `validation/TEST-PLAN.md`; nothing under it ships. The runtimes are
-`python3` for the four skill scripts and the tests, the `claude` CLI for the skill
-evals, and `node` for `scripts/release.mjs`, which is the release tool, not part
+`python3` for the four skill scripts and the tests, the `claude` and `codex` CLIs for the
+skill evals (both logged in; neither version pinned), and `node` for `scripts/release.mjs`, which is the release tool, not part
 of the deliverable.
 
 Owners read the output in a chat window, mid-trade. Not developers. That shapes the
@@ -279,7 +304,8 @@ one would otherwise pay to find. Straker set this order on 9 Sep 2026 PT.
    new, failed, or stale** (their skill files, any skill's description, their
    case or mock files, or the grading code changed since the pass). Already-passed cases are not rerun: "we don't need to retest what we
    already tested." `--all` forces everything; `--post-push` always does.
-   Every run covers `haiku`, `sonnet` and `opus` at low **and** high effort
+   Every run covers `haiku`, `sonnet` and `opus`, and three Codex models (Astra is opt-in)
+   (see "The same plugins also install in OpenAI Codex"), at low **and** high effort
    (`--models`, `--efforts`), **cheapest gating combination first and the
    report models last, stopping at the first red gating stage** (Straker,
    13 Sep 2026 PT; `--no-fail-fast` runs on, and `--post-push` always runs
@@ -332,6 +358,13 @@ and how much an owner could be hurt by what changed.
 | **Relevant** | `relevant` | Cases covering a skill the change touched, plus any new or failed case, under every model and effort | $2–10 | A normal push mid-batch |
 | **All** | unset | Every new, failed or stale case — a description edit stales the whole suite — then `--post-push` after the push: every case, forced | up to ~$30, then ~$30 more after the push | The last push of a batch, or before a release tag |
 | **Bypass** | `bypass` (push only) | The free stages, in the hook; no model | nothing | He is certain, or the change is trivial and more are coming |
+
+**A second question rides with the first, every time: include the flagships?**
+Fable and Astra are opt-in (`DOW_EVAL_PREMIUM=1` on the run and the push,
+`--premium` by hand). Recommend from the change: yes for a release, a new
+skill or a reworded rule an owner on a flagship would hit; no for a
+mid-batch tweak. Fable is the costliest Claude row (roughly twice opus);
+Astra comes off the Codex plan limits.
 
 **Why Relevant needed its own scope** (13 Sep 2026 PT): the ledger fingerprints
 every skill's description into every case, because a description decides which

@@ -81,9 +81,11 @@ def rosters(*players, fid="0001"):
 class ContractOptions(Fixture):
     SEASON = 2027
 
-    def analyse(self, *players, adjustments=None, season=None):
+    def analyse(self, *players, adjustments=None, season=None, prior=None):
         roster = self.write("roster.json", rosters(*players))
         args = ["--roster", roster, "--season", season or self.SEASON]
+        if prior is not None:
+            args += ["--prior-roster", self.write("prior.json", rosters(*prior))]
         if adjustments is not None:
             adj = self.write("adj.json", {"salaryAdjustments": {"salaryAdjustment": [
                 {"franchise_id": "0001", "amount": str(a)} for a in adjustments]}})
@@ -181,16 +183,39 @@ class ContractOptions(Fixture):
         self.assertEqual(ext["cost"], 25)
         self.assertIn("30", ext["note"])
 
-    # After a tag: long-term or the extension; a second tag is never legal two
-    # years running; short-term conditional on pre-tag history.
-    def test_after_a_franchise_tag(self):
+    # The tag freezes the player: after the tag year he picks up his pre-tag
+    # contract off his pre-tag salary. gSheet Franchised Player History: an
+    # expired long-term at 74 re-signed short-term at 79; a pre-tag short-term
+    # at 36 extended at 46. Never a second tag.
+    def test_after_a_tag_off_a_long_term(self):
         for spelling in ("Franchise Tag", "Franchise"):
-            r = self.analyse(player(1, 61, spelling, 2027))
+            r = self.analyse(player(1, 84, spelling, 2027),
+                             prior=[player(1, 74, "Long-Term", 2026)])
             row = self.by_id(r, 1)
-            self.assertEqual(self.option(row, "Long-term")["cost"], 71)
-            self.assertEqual(self.option(row, "Short-term extension")["cost"], 71)
+            self.assertEqual(self.option(row, "Short-term")["cost"], 79)
+            self.assertEqual(self.option(row, "Long-term")["cost"], 84)
+            self.assertIsNone(self.option(row, "Short-term extension")["cost"])
             self.assertIsNone(self.option(row, "Franchise tag (again)")["cost"])
-            self.assertIsNone(self.option(row, "Short-term")["cost"])
+
+    def test_after_a_tag_off_a_short_term_extension_only(self):
+        r = self.analyse(player(1, 41, "Franchise Tag", 2027),
+                         prior=[player(1, 36, "Short-Term", 2026)])
+        row = self.by_id(r, 1)
+        ext = self.option(row, "Short-term extension")
+        self.assertEqual((ext["cost"], ext["years"]), (46, 2))
+        self.assertIn("51", ext["note"])
+        self.assertIsNone(self.option(row, "Short-term")["cost"])
+        self.assertIsNone(self.option(row, "Long-term")["cost"])
+
+    def test_after_a_tag_without_pre_tag_contract_gives_no_price(self):
+        for prior in (None, [player(2, 30, "Long-Term", 2026)]):
+            r = self.analyse(player(1, 66, "Franchise Tag", 2027), prior=prior)
+            row = self.by_id(r, 1)
+            for name in ("Short-term", "Long-term", "Short-term extension"):
+                o = self.option(row, name)
+                self.assertIsNone(o["cost"], name)
+                self.assertIn("UNKNOWN", o["note"])
+                self.assertIn("season=2026", o["note"])
 
     # "MFL is inconsistent about Short-Term (Extension) vs Short-Term Ext. --
     # match on a prefix or substring." A completed extension returns to the
@@ -203,6 +228,15 @@ class ContractOptions(Fixture):
             self.assertIn("Long-term", names, spelling)
             self.assertIn("Short-term", names, spelling)
             self.assertNotIn("Short-term (again)", names, spelling)
+
+    # Straker, 28 Nov 2026 PT: no short-term after year 1 of a short-term
+    # extension. Year 2 is still owed, so no decision is due and no option shows.
+    def test_no_short_term_after_extension_year_one(self):
+        for spelling in ("Short-Term (Extension)", "Short-Term Ext."):
+            r = self.analyse(player(1, 30, spelling, 2028, year=1))
+            ids = [row["id"] for row in r["decisionsDue"]]
+            self.assertNotIn("1", ids, spelling)
+            self.assertNotIn("options", self.by_id(r, 1), spelling)
 
     # Rookie extension [2026, effective 2028]: 1st +5, 2nd +4, 3rd +3, 4th +2.
     def test_rookie_extension_bump_by_round(self):

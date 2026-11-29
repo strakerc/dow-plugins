@@ -89,9 +89,33 @@ week-22 snapshot with everything intact.
 
 | Current contract | Legal next steps |
 |---|---|
-| **Rookie**, **Long-Term**, **Short-Term (Extension)**, **Free Agent** | Release · Short-term (+5) · Long-term (+10, flat 3 yrs) · Franchise tag |
+| **Rookie**, **Long-Term**, **Short-Term (Extension)** once **both** years are done, **Free Agent** | Release · Short-term (+5) · Long-term (+10, flat 3 yrs) · Franchise tag |
 | **Short-Term**, after its first season | Release · **two-year extension** (+10, then +5 more: a short-term at 22 extends at 32, then 37) · Franchise tag. **A second short-term is not legal.** |
-| **Franchise Tag** | Release · Long-term · Extension. Short-term only if he was *not* on a short-term before the tag. **Never tagged two years running.** |
+| **Franchise Tag** | Release · the options his **pre-tag contract** would have had, off the **pre-tag salary**: after a plain short-term, the two-year extension only (+10, then +5 more); after anything else, short-term (+5) or long-term (+10, flat 3 yrs). **Never tagged two years running.** |
+
+**The tag's price is never the base.** Constitution 2.0, Franchise Tag rule 4: the
+tag freezes the player, and the season after it he is re-signed "based on the
+salary before the tag was applied" (a player at 60, tagged at 65, re-signs
+short-term at 65). A short-term to a tag is legal, but afterwards he cannot take
+another short-term: he goes to the extension (Straker, 28 Nov 2026 PT). Every
+tag 2020-2026 matches: a pre-tag short-term at 36 extended at 46; an expired
+long-term at 74 re-signed short-term at 79. Read the pre-tag salary and contract
+type from `get_rosters` with `season` set to the year before the tag year (the
+week-22 snapshot), or from the gSheet Home tab's Franchised Player History cell
+for that tag. If neither has it, tell the owner what is missing; never price off
+the tag salary. The league gSheet's front page also records the contract a
+tagged player had before the tag, so it can be put back afterwards; it is a
+cross-check, not a substitute for the roster read.
+
+**During the tag year itself** (rule 5) the tag can be converted to a short-term,
+an extension or a long-term, retroactive to the start of that year, with the
+salary change hitting the current owner's cap from then on. That conversion
+also bars a short-term for a player who was on one before the tag. It is a
+mid-season move, not one of the offseason options above.
+
+**After year 1 of a short-term extension, no short-term.** He is still under
+the extension's second year, so nothing is due and nothing is offered, short-term
+included. The normal options return only once year 2 is done.
 
 Owners still use the old names: short-term was formerly "Option A", long-term
 "Option B".
@@ -245,7 +269,8 @@ short.
 
 ```
 python3 scripts/contract_options.py --roster roster.json --season YYYY \
-        [--adjustments adjustments.json] [--franchise 0001] [--names names.json]
+        [--adjustments adjustments.json] [--prior-roster prior.json] \
+        [--franchise 0001] [--names names.json]
 ```
 
 Feed it the raw `get_rosters` payload and the raw `get_salary_adjustments`
@@ -257,10 +282,17 @@ cost, and the reminders above.
 **Run without `--adjustments` and the output says so and sets
 `adjustmentsSupplied: false`.** Never quote cap space from such a run.
 
+**A tagged player with a decision due needs his pre-tag contract**: pass
+`--prior-roster` (the raw `get_rosters` payload for the season before), or
+`--pre-tag ID:SALARY:CONTRACT` from the gSheet cell. Without either his options
+come back unpriced with a note saying what is missing; report that, never a
+price off the tag salary.
+
 If the script is missing, the tables in this file are the whole specification:
 group by franchise, charge taxi at full and IR at a quarter, flag every player
 whose `contractStatus` equals the season as facing a decision, price the options
-from the tables above, and subtract salary adjustments before stating cap space.
+from the tables above (a tagged player off his pre-tag contract and
+salary from last season's roster or the gSheet), and subtract salary adjustments before stating cap space.
 
 ### Sanity checks worth doing on the output
 
@@ -285,6 +317,10 @@ from the tables above, and subtract salary adjustments before stating cap space.
   contract that consequence is "free", and saying so is the point.
 - **Flag the trap where it applies**, not as a preamble: the short-term dead end,
   the rookie year-1 free cut, the IR asymmetry.
+- **Say a barred option is not legal, in words.** A dash or a blank in a table
+  cell does not tell the owner why: a player after his short-term's first season
+  gets "a second short-term is not legal", written out (GPT-6.2 Sol at low effort
+  left only a dash 2 of 4, 29 Nov 2026 PT).
 - **State the deadline** whenever the answer is decision-shaped.
 - **Never put internal identifiers in the answer.** MFL rosters are keyed by
   player id; an owner does not know or care that Jaylen Warren is `15742`.

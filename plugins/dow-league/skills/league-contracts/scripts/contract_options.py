@@ -16,6 +16,11 @@ WHAT IT DOES NOT DO
     by position -- see the league-franchise-tags skill and franchise-tag-method.md.
     This tool reports the personal floor (previous plus 5) and flags that the real
     price is the GREATER of that and the positional floor.
+  * Know a tagged player's PRE-TAG contract on its own. The season after a tag
+    he picks up the contract he had before it, priced off that salary: a plain
+    short-term goes to the extension only, anything else to short-term or
+    long-term. Pass last season's roster with --prior-roster, or the gSheet's
+    record with --pre-tag; without either the options come back unpriced.
 
 THE FIELDS, and the one that misleads
   salary          current annual salary
@@ -60,8 +65,11 @@ def years_remaining(p, season):
     through = int(p.get("contractStatus") or 0)
     return max(0, through - season + 1) if through else 0
 
-def options_for(p, season):
-    """Legal options once this contract has completed, with prices."""
+def options_for(p, season, pre_tag=None):
+    """Legal options once this contract has completed, with prices.
+
+    pre_tag: (salary, kind) of the contract a tagged player had before the tag.
+    """
     kind, sal = norm(p.get("contractInfo")), salary(p)
     opts = [{"option": "Release", "cost": 0,
              "note": "dead money depends on contract type -- see cut_cost"}]
@@ -85,15 +93,59 @@ def options_for(p, season):
                      "note": "NOT LEGAL. After a short-term's first season the only "
                              "choices are release, tag, or the two-year extension."})
     elif kind == "tag":
-        opts += [
-            {"option": "Long-term", "cost": sal + 10, "years": 3,
-             "note": "flat all three years"},
-            {"option": "Short-term extension", "cost": sal + 10, "years": 2,
-             "note": f"year 1 ${sal+10}, year 2 ${sal+15}"},
-        ]
-        opts.append({"option": "Short-term", "cost": None, "years": None,
-                     "note": "Only if the player was NOT on a short-term before the "
-                             "tag. If he was, long-term or extension only."})
+        # The tag freezes the player: the season after the tag year he picks up
+        # his PRE-TAG contract, priced off his PRE-TAG salary (Constitution 2.0,
+        # Franchise Tag rule 4; Straker, 28 Nov 2026 PT: "short-term to franchise
+        # is legal, but then after you can't short-term again, you have to
+        # short-term extension"). So a pre-tag short-term goes to the extension
+        # only; anything else gets short-term +5 or long-term +10. The gSheet's
+        # Franchised Player History agrees for every tag 2020-2026, e.g. a
+        # pre-tag short-term at 36 extended at 46, and an expired long-term at 74
+        # re-signed short-term at 79. Pricing off the tag salary was the old bug.
+        pre_sal, pre_kind = pre_tag if pre_tag else (None, None)
+        missing = [w for w, v in (("salary", pre_sal), ("contract type", pre_kind))
+                   if v is None]
+        if missing:
+            why = ("PRE-TAG %s UNKNOWN. The options and prices come from his contract "
+                   "BEFORE the tag, never the tag salary. Read it from last season's "
+                   "roster (get_rosters season=%d, the week-22 snapshot; pass it with "
+                   "--prior-roster) or the gSheet Home tab's Franchised Player "
+                   "History cell for this tag (pass it with --pre-tag). Until then, "
+                   "say what is missing rather than a price."
+                   % (" and ".join(missing).upper(), season - 1))
+            opts += [
+                {"option": "Short-term extension", "cost": None, "years": 2,
+                 "note": "only if he was on a plain short-term before the tag: pre-tag "
+                         "salary +10, then +5 more. " + why},
+                {"option": "Short-term", "cost": None, "years": 1,
+                 "note": "only if he was NOT on a plain short-term before the tag: "
+                         "pre-tag salary +5. " + why},
+                {"option": "Long-term", "cost": None, "years": 3,
+                 "note": "only if he was NOT on a plain short-term before the tag: "
+                         "pre-tag salary +10, flat all three years. " + why},
+            ]
+        elif pre_kind == "short":
+            opts += [
+                {"option": "Short-term extension", "cost": pre_sal + 10, "years": 2,
+                 "note": f"off the pre-tag short-term at ${pre_sal}, not the tag salary "
+                         f"${sal}: year 1 ${pre_sal+10}, year 2 ${pre_sal+15}"},
+                {"option": "Short-term", "cost": None, "years": None,
+                 "note": "NOT LEGAL. He was on a short-term before the tag, so after "
+                         "it the only re-sign is the two-year extension."},
+                {"option": "Long-term", "cost": None, "years": None,
+                 "note": "NOT LEGAL. A short-term before the tag leads only to the "
+                         "extension, as it would have without the tag."},
+            ]
+        else:
+            opts += [
+                {"option": "Short-term", "cost": pre_sal + 5, "years": 1,
+                 "note": f"off the pre-tag salary ${pre_sal}, not the tag salary ${sal}"},
+                {"option": "Long-term", "cost": pre_sal + 10, "years": 3,
+                 "note": f"off the pre-tag salary ${pre_sal}; flat all three years"},
+                {"option": "Short-term extension", "cost": None, "years": None,
+                 "note": "NOT LEGAL: the extension follows only a plain short-term, "
+                         "and he was not on one before the tag."},
+            ]
         opts.append({"option": "Franchise tag (again)", "cost": None, "years": None,
                      "note": "NOT LEGAL two years running."})
     else:
@@ -131,8 +183,10 @@ def cut_cost(p, season):
 def cap_hit(p):
     return salary(p) * (0.25 if p.get("status") == "INJURED_RESERVE" else 1)
 
-def analyse(players, season, names=None, adjustments=0.0, adjustments_supplied=False):
+def analyse(players, season, names=None, adjustments=0.0, adjustments_supplied=False,
+            pre_tags=None):
     names = names or {}
+    pre_tags = pre_tags or {}
     nm = lambda p: names.get(p["id"], p["id"])
     committed = sum(cap_hit(p) for p in players)
     floor_charge = sum(salary(p) for p in players)
@@ -145,7 +199,7 @@ def analyse(players, season, names=None, adjustments=0.0, adjustments_supplied=F
         cost, why = cut_cost(p, season)
         row["cutCost"], row["cutNote"] = cost, why
         if row["yearsRemaining"] <= 1:
-            row["options"] = options_for(p, season)
+            row["options"] = options_for(p, season, pre_tags.get(p["id"]))
             expiring.append(row)
         else:
             under.append(row)
@@ -187,6 +241,11 @@ if __name__ == "__main__":
     ap.add_argument("--names", help="optional {id: name} JSON")
     ap.add_argument("--adjustments", help="raw get_salary_adjustments JSON -- dead money. "
                                           "Without it capSpace is gross, not net.")
+    ap.add_argument("--prior-roster", help="raw get_rosters JSON for season-1 (week 22): "
+                                           "a tagged player's pre-tag salary and contract.")
+    ap.add_argument("--pre-tag", action="append", default=[], metavar="ID:SALARY:CONTRACT",
+                    help="a tagged player's pre-tag contract from the gSheet, e.g. "
+                         "15742:56:Short-Term. Repeatable; wins over --prior-roster.")
     a = ap.parse_args()
     raw = json.load(open(a.roster))
     fr = raw.get("rosters", {}).get("franchise", raw)
@@ -204,6 +263,24 @@ if __name__ == "__main__":
         for r in rows:
             adj[r["franchise_id"]] = adj.get(r["franchise_id"], 0.0) + float(r["amount"])
 
+    pre_tags = {}
+    if a.prior_roster:
+        raw_prior = json.load(open(a.prior_roster))
+        pfr = raw_prior.get("rosters", {}).get("franchise", raw_prior)
+        if isinstance(pfr, dict): pfr = [pfr]
+        for f in pfr:
+            pl = f.get("player") or []
+            if isinstance(pl, dict): pl = [pl]
+            for p in pl:
+                kind = norm(p.get("contractInfo"))
+                pre_tags[p["id"]] = (salary(p), None if kind == "unknown" else kind)
+    for spec in a.pre_tag:
+        pid, sal, info = spec.split(":", 2)
+        kind = norm(info)
+        if kind == "unknown":
+            sys.exit(f"--pre-tag {spec}: contract type not recognised")
+        pre_tags[pid] = (float(sal) if "." in sal else int(sal), kind)
+
     out = {f["id"]: analyse(f["player"], a.season, names,
-                            adj.get(f["id"], 0.0), supplied) for f in fr}
+                            adj.get(f["id"], 0.0), supplied, pre_tags) for f in fr}
     print(json.dumps(out, indent=2))

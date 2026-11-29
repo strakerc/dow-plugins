@@ -108,11 +108,17 @@ the question owners actually ask. Plus, from the constitution:
 - **One active tag per team.** A trade creating a second forces a conversion.
   A tag converted mid-year applies retroactively to the start of the year, and
   the salary change hits the current owner's cap going forward.
-- A player on a **short-term** contract before the tag cannot take another short-term
-  afterward — only long-term or an extension.
 - A tag **freezes contract progression**: a player tagged after year 1 of a short-term can
   later be signed off the *pre-tag* salary. Do not compound the tag price into future-year
-  estimates.
+  estimates. The season after the tag year he picks up his **pre-tag contract**, off the pre-tag
+  salary: after a plain short-term, the extension only; after anything else,
+  short-term or long-term. Tagging straight off a short-term is legal, but it does not
+  buy a second short-term. No second tag. The gSheet Home tab's Franchised Player
+  History records each tag's pre-tag contract for this.
+  `league-contracts` prices those options.
+- **Converting during the tag year** (rule 5) to a short-term, extension or long-term,
+  retroactive to the start of that year, carries the same limit:
+  a player on a short-term before the tag cannot be converted to another short-term.
 
 MFL does not track tag history. Reconstruct it by scanning past `get_rosters` snapshots
 for `contractInfo` of `Franchise` or `Franchise Tag` — MFL has used both strings.
@@ -177,6 +183,12 @@ at or below it, widen the threshold and re-resolve. In 2026 the cuts were QB $41
 
 ## Output format
 
+**Asked about one player? Open with his price and which branch bound.** If the
+positional floor bound, say in that same opening line that this is the unusual
+case: the personal floor (his salary + 5) sets almost every tag price (sonnet at
+low effort called a binding positional floor routine, 13 Sep 2026 PT; Sol at high
+effort left the flag out 6 of 8, 29 Nov 2026 PT).
+
 Two blocks. The summary is what gets copied into the gSheet; the breakdown is what makes
 it auditable.
 
@@ -197,9 +209,8 @@ shows how much headroom the number has, and it is where a gSheet disagreement us
 resolves.
 
 When asked about a specific player, give `MAX(floor, his salary + 5)` and say **which
-branch bound**. If the positional floor bound, say so as the unusual case — the
-note under the rule above says how rarely that branch sets a price (sonnet at low
-effort called it routine, 13 Sep 2026 PT). Then list the five contracts behind the
+branch bound**, flagging a binding positional floor as unusual (see the top of this
+section). Then list the five contracts behind the
 positional floor **with the owner of every one of them** (an owner filled in for
 the asked-about player and blank for the other four is the failure this line was
 written against). **His own contract is one of the five** — see the settled

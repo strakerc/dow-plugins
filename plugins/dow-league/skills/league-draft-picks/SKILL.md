@@ -22,7 +22,8 @@ description: "Invoke before any league tool call for draft-pick questions in the
 >    worth → `league-player-values`, a proposed trade → `league-trade-evaluator`, a
 >    completed trade → `league-trade-history`, lineups → `league-lineup`, phone or
 >    email → `league-contacts`, who has a player or how bad his injury is →
->    `league-player-status`.
+>    `league-player-status`, a whole offseason plan tried at once →
+>    `league-roster-plan`.
 
 Picks are currency here. This skill answers who holds what, roughly where each
 will land, and — the part no API can tell you — what is still **owed**.

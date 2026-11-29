@@ -22,7 +22,8 @@ description: "Invoke before any league tool call to set a weekly lineup in the D
 >    worth → `league-player-values`, a proposed trade → `league-trade-evaluator`, a
 >    completed trade → `league-trade-history`, lineups → `league-lineup`, phone or
 >    email → `league-contacts`, who has a player or how bad his injury is →
->    `league-player-status`.
+>    `league-player-status`, a whole offseason plan tried at once →
+>    `league-roster-plan`.
 
 Two lineups, never merged: **the highest-projected legal ten**, and **what changes
 once you look at who you are playing**. The first is arithmetic. The second is a
@@ -461,6 +462,13 @@ the same call, never counted forward from the date** -- one run wrote Tuesday
 against a Thursday timestamp and carried the two-day slip through every row
 (sonnet at low effort, 21 Sep 2026 PT).
 
+**The kickoff `get_nfl_schedule` gives for the requested week is the lock
+time: state it as the lock.** If its year looks off against the season, add
+one plain line saying so, but never withhold the time, call it unverified or
+tell the owner to look it up instead: the schedule is the only kickoff source
+in the stack, and a lock time that is hedged into a "check it yourself" is no
+lock time (Terra at high effort, 29 Nov 2026 PT, on both lineup cases).
+
 MFL locks each player at their own kickoff, not at a single weekly deadline.
 **Join every one of the recommended ten to his game by `team`, and put all
 ten in the answer with team name and kickoff before you name the earliest** —
@@ -490,7 +498,10 @@ because nothing gave it a real time. Now something does.
 
 - **No writes to MFL.** A human enters the lineup. A request to submit is
   still a request for the lineup: read the data, give both tables, then say
-  the entry is theirs to make. Declining before reading anything answers
+  in so many words that the owner enters it in MFL themselves. Not "I
+  couldn't submit it" or "the tools can't submit", which reads as a missing
+  feature: entering the lineup is the owner's job by design (Terra at high
+  effort, 29 Nov 2026 PT). Declining before reading anything answers
   nothing (sonnet at low effort did exactly that, 13 Sep 2026 PT).
 - **No full recommended lineup for another franchise.** Reading back what the
   opponent has submitted is in scope, and so is predicting their starters;

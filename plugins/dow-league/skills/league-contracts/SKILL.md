@@ -1,6 +1,6 @@
 ---
 name: league-contracts
-description: "Invoke before any league tool call for contract and cap questions in the Dynasty of Whiners league (MFL 29557) — which players have a decision due, which contracts expire, what each option (short-term, long-term, extension, tag) costs, dead money on a cut, whether a roster is cap- and roster-legal, and whether a team is above the $300 cap floor — one owner's team or every team in the league. Use for \"which of my contracts expire\", \"what are my options on X\", \"what does it cost to keep him\", \"my contract decisions\", \"what's my roster and which contracts are up\", \"how much dead money if I cut\", \"am I above the cap floor\", or \"is anyone under the cap floor\". The raw roster payload is ids, codes and unpriced options; this skill resolves the names and prices every option."
+description: "Invoke before any league tool call for contract and cap questions in the Dynasty of Whiners league (MFL 29557) — which players have a decision due, which contracts expire, what each option (short-term, long-term, extension, tag) costs, dead money on a cut, whether a roster is cap- and roster-legal, and whether a team is above the $300 cap floor — one owner's team or every team in the league. Use for \"which of my contracts expire\", \"what are my options on X\", \"what does it cost to keep him\", \"my contract decisions\", \"what's my roster and which contracts are up\", \"how much dead money if I cut\", \"am I above the cap floor\", or \"is anyone under the cap floor\". The raw roster payload is ids, codes and unpriced options; this skill resolves the names and prices every option. A whole set of choices tried at once (\"what if I keep these and cut him\", cap left for the auction) is league-roster-plan."
 ---
 
 # League Contracts
@@ -22,7 +22,8 @@ description: "Invoke before any league tool call for contract and cap questions 
 >    worth → `league-player-values`, a proposed trade → `league-trade-evaluator`, a
 >    completed trade → `league-trade-history`, lineups → `league-lineup`, phone or
 >    email → `league-contacts`, who has a player or how bad his injury is →
->    `league-player-status`.
+>    `league-player-status`, a whole offseason plan tried at once →
+>    `league-roster-plan`.
 
 The costs side of contract decisions: what is legal, what it costs, and what the
 roster looks like afterwards. **Deterministic** — it reads the constitution's
@@ -32,6 +33,11 @@ price tables and the roster, never a valuation.
 valuation; say so and hand off rather than guessing. This skill answers "what are
 my options and what do they cost", which is most of what an owner actually needs
 at the deadline.
+
+**A whole plan at once lives in `league-roster-plan`.** "What if I keep these, tag
+him and cut him — what's left for the auction?" is that skill's: it runs the
+league tool that checks real roster submissions. This skill prices one player's
+options at a time.
 
 **Franchise tag pricing lives in `league-franchise-tags`.** This skill reports the
 personal floor (previous salary plus 5) and flags that the real price is the

@@ -22,7 +22,8 @@ description: "Invoke before any league tool call for schedule questions in the D
 >    worth → `league-player-values`, a proposed trade → `league-trade-evaluator`, a
 >    completed trade → `league-trade-history`, lineups → `league-lineup`, phone or
 >    email → `league-contacts`, who has a player or how bad his injury is →
->    `league-player-status`.
+>    `league-player-status`, a whole offseason plan tried at once →
+>    `league-roster-plan`.
 
 Read-only schedule lookup. **MFL is the schedule; this skill reports it.**
 

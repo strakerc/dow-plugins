@@ -22,7 +22,8 @@ description: "Invoke before any league tool call to score a proposed trade in th
 >    worth → `league-player-values`, a proposed trade → `league-trade-evaluator`, a
 >    completed trade → `league-trade-history`, lineups → `league-lineup`, phone or
 >    email → `league-contacts`, who has a player or how bad his injury is →
->    `league-player-status`.
+>    `league-player-status`, a whole offseason plan tried at once →
+>    `league-roster-plan`.
 
 Prices a **proposed** trade. One tool call does the work: `evaluate_trade`
 returns two verdicts that are deliberately never merged, and the gap between

@@ -22,7 +22,8 @@ description: "Invoke before any league tool call when an owner asks who has a pl
 >    worth → `league-player-values`, a proposed trade → `league-trade-evaluator`, a
 >    completed trade → `league-trade-history`, lineups → `league-lineup`, phone or
 >    email → `league-contacts`, who has a player or how bad his injury is →
->    `league-player-status`.
+>    `league-player-status`, a whole offseason plan tried at once →
+>    `league-roster-plan`.
 
 Two questions an owner asks in one breath, mid-trade: who has him, and how bad
 is it. Each has a short answer and one trap. The third follows from the second:

@@ -115,6 +115,22 @@ def served_path(server, dirs, tool):
 # PT). A tool with no entry here keeps the open schema. Pinned to a dowgateway
 # version under `schemas` in validation/mock-mirrors.json (audit check 9).
 SCHEMAS = {
+ "simulate_contract_plan": {
+  "type": "object",
+  "properties": {
+   "decisions": {
+    "type": "object",
+    "description": "{ \"<MFL player id>\": { \"option\": \"short\" | \"long\" | \"extension\" | \"tag\" | \"rookie_ext\" | \"release\" | \"keep\" | \"cut\", \"claimedSalary\"?: number } }. Empty {} shows the team as it stands, with every option priced.",
+    "additionalProperties": {
+     "type": "object"
+    }
+   },
+   "franchise": {
+    "type": "string",
+    "description": "4-digit franchise id. Defaults to the calling key's own team; on a key shared by several owners (ClaudeBot's /ask), always pass the asking owner's."
+   }
+  }
+ },
  "get_projections": {
   "type": "object",
   "required": [

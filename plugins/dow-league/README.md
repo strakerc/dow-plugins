@@ -1,6 +1,6 @@
 # Dynasty of Whiners — league tools
 
-Eleven skills, all computing from live MyFantasyLeague data on every run. Nothing
+Twelve skills, all computing from live MyFantasyLeague data on every run. Nothing
 here hardcodes last year's numbers, so any two owners asking the same question
 get the same answer and can compare working.
 
@@ -8,6 +8,7 @@ get the same answer and can compare working.
 |---|---|
 | `league-rules` | "can I do this", "what does that cost", "is he IR eligible" |
 | `league-contracts` | "what are my options on X", "how much dead money if I cut" |
+| `league-roster-plan` | "simulate my offseason", "what if I keep X and cut Y", "how much will I have for the auction" |
 | `league-draft-picks` | "what picks do I have", "who owns my 2028 1st" |
 | `league-franchise-tags` | "what would it cost to tag him" |
 | `league-matchups` | "who do I play in week 6", "what tier am I in and why" |

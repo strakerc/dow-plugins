@@ -20,7 +20,8 @@ description: "Invoke when asked to grade, recap, or write up the rookie draft fo
 >    worth → `league-player-values`, a proposed trade → `league-trade-evaluator`, a
 >    completed trade → `league-trade-history`, lineups → `league-lineup`, phone or
 >    email → `league-contacts`, who has a player or how bad his injury is →
->    `league-player-status`.
+>    `league-player-status`, a whole offseason plan tried at once →
+>    `league-roster-plan`.
 
 Annual writeup grading every team's rookie draft, posted to the league's Discord `#draft` channel. Funny, with real analysis underneath.
 

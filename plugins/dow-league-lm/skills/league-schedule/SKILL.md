@@ -22,7 +22,8 @@ description: "Invoke before any league tool call when the league manager asks to
 >    worth → `league-player-values`, a proposed trade → `league-trade-evaluator`, a
 >    completed trade → `league-trade-history`, lineups → `league-lineup`, phone or
 >    email → `league-contacts`, who has a player or how bad his injury is →
->    `league-player-status`.
+>    `league-player-status`, a whole offseason plan tried at once →
+>    `league-roster-plan`.
 
 **This skill needs Opus or better.** It produces the artifact of record, and a
 smaller model was measured dropping load-bearing sentences three runs in a row

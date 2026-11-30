@@ -33,7 +33,7 @@ with no version pinned: each `--evals` run first checks that `claude` and
 (`cli_preflight`), and prints the versions it found. Codex runs come off
 Straker's ChatGPT plan's Codex limits, not dollars.
 
-The deliverable is almost entirely **prose**: fifteen `SKILL.md` files. The four Python
+The deliverable is almost entirely **prose**: sixteen `SKILL.md` files. The four Python
 scripts are optional accelerators — each skill states what to do when its script is
 absent, because an account-saved copy of a skill ships without `scripts/`. Keep that
 fallback accurate whenever a script changes.
@@ -234,6 +234,7 @@ Key consequences that shape the prose:
 | Rules, cap, deadlines, penalties | `league-rules` (digest of Constitution 2.0; the Google Doc is source of truth) |
 | Whether a trade is allowed, and when it can be processed | `league-rules` — the evaluator scores value and points here in one line |
 | Decision-due, option prices, dead money, cap/roster legality, the cap floor for one team or all twelve | `league-contracts` — reports the *personal* tag floor only |
+| A whole offseason plan tried at once: cap left, dead money, picks, spots | `league-roster-plan` — calls `simulate_contract_plan`, the contract desk's own checks; carries no rules |
 | Positional tag floors from last season's top-5 salaries | `league-franchise-tags` |
 | Who holds which future pick, conditional obligations | `league-draft-picks` |
 | Reading the schedule back | `league-matchups` (read-only) |

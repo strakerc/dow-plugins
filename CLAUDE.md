@@ -216,6 +216,14 @@ Key consequences that shape the prose:
 
 - A tool the owner's key cannot reach reports as `Unknown tool`, not a permission
   error — so "missing tool" means a key problem, not a broken skill.
+- **Name tools bare (`get_rosters`), never with an app prefix.** The owner picks the
+  connector's name when adding it, and the prefix follows it: Claude keys a custom
+  connector's tools by its own id, and Codex by the server name (`mcp__dow__get_rosters`
+  when it is named `dow`). `SETUP.md` asks for `DOW` in Claude and `dow` in Codex, but an
+  owner who named it anything else must still get answers. The connector needs no
+  sign-in, OAuth or API key; the key is in its URL (owner feedback, 3 Dec 2026 PT,
+  after the setup guide glossed over that and one connector came out labelled
+  "Strakercarryer mcp", most likely from the gateway's workers.dev host).
 - Every `SKILL.md` ends with the same **"If the league tools aren't there"** footer:
   the connector-setup instructions, the 401 case, and a ban on answering from memory
   or from examples in the file. Copy `.githooks/skill-footer.md` into any new skill —

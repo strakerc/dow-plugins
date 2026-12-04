@@ -5,7 +5,9 @@ questions, contract decisions, who owns which pick, franchise tag prices, trade
 evaluation, weekly lineups, and the member directory. Everything it tells you
 comes live from MyFantasyLeague — it holds no saved copy of the league.
 
-Ten minutes, two pastes, and one thing to get right before you start.
+Ten minutes, two pastes, and one thing to get right before you start. The
+connector needs **no sign-in, OAuth or API key**: the URL Straker sends you
+already carries your key, so leave those settings empty when you add it.
 
 **Claude or Codex, or both.** The same skills run in Claude and in OpenAI's
 Codex, with the same connector URL. The Claude steps are first. If you use
@@ -71,9 +73,30 @@ gets their own. Do not share it and do not use someone else's — it identifies
 you to the league tools, and the answers you get are shaped by which team is
 yours.
 
-Then add it at **claude.ai → Customize → Connectors**. It is one paste.
+Then add it as a custom connector:
+
+1. Go to **claude.ai → Customize → Connectors**, choose **Add**, then **Add
+   custom connector**.
+2. **Name: type `DOW`.** If the box already holds something, such as
+   "Strakercarryer", replace it. The name is only the label you see in your
+   connector list and in chats; nothing depends on it, but `DOW` tells you
+   what it is.
+3. **URL: paste the whole URL Straker sent you**, including everything after
+   the `?`. That tail is your key.
+4. **Sign-in: none.** If the dialog asks how to sign in, choose **No sign-in**.
+   Leave every **OAuth Client ID**, **OAuth Client Secret**, **API key** and
+   **Request headers** field empty, including any under **Advanced settings**.
+   The connector needs no login, token or key of its own, because your key is
+   already inside the URL. Filling one in does not help, and can stop it
+   working.
+5. Choose **Add** (or **Continue**, then **Add**, if the dialog has two
+   screens).
 
 That is the whole setup.
+
+**Already added it under another name,** such as "Strakercarryer mcp"? It
+works as it is. To rename it, remove it (the **⋮** menu next to it, then
+**Remove**) and add it again with the same URL, named `DOW`.
 
 ---
 
@@ -136,8 +159,10 @@ lm** only if Straker has told you that you are an LM or hold the scheduler key.
 
 **Step 2: add your connector.** Use the same personal URL Straker sent you for
 Claude. If you don't have one yet, ask him. In Codex, open **Settings → MCP
-servers → Add server**, choose **Streamable HTTP**, name it `dow`, paste the
-URL, save, and restart Codex. From a terminal, this does the same:
+servers → Add server**, choose **Streamable HTTP**, name it `dow`, and paste the
+whole URL. Leave the **bearer token** and **headers** fields empty: there is
+no sign-in or API key to add, because your key is already inside the URL. Save,
+and restart Codex. From a terminal, this does the same:
 
 ```
 codex mcp add dow --url "<your connector URL>"
@@ -174,6 +199,16 @@ as unknown rather than as a permission error. Ask Straker.
 Your key is wrong or has been revoked. Ask Straker for a new connector URL. A
 newly issued URL replaces your old one, so remove the old connector when you add
 the replacement.
+
+**Claude asks you to sign in, or for an OAuth client ID or API key**
+You don't need any of them. Choose **No sign-in** and leave those fields empty;
+your key is already in the URL. If the connector was added with a sign-in
+method, remove it and add it again, because Claude can't change sign-in
+settings on a connector once it is added.
+
+**The connector shows up as "Strakercarryer mcp" or some other name**
+It still works. The name is whatever went in the Name box when it was added.
+To change it, remove the connector and add it again named `DOW`, as in Step 2.
 
 **"Connectors" does not appear in Customize**
 Team or Enterprise account. See the top of this page.

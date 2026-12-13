@@ -1,5 +1,5 @@
 ---
-description: Points actually scored under league scoring. week=YTD for totals, week=AVG for per-game. Raw payload for the dow-league skills, not an answer for an owner. Invoke the `league-lineup` or `league-trade-history` skill BEFORE calling this. Synthetic.
+description: Points actually scored under league scoring. recent=N for recent per-game form: the last N completed weeks (weeks, not games), each marked played, bye, did not play or not read, averaged over played weeks only. week=YTD for season totals, week=AVG for a season per-game figure. Raw payload for the dow-league skills, not an answer for an owner. Invoke the `league-lineup` or `league-trade-history` skill BEFORE calling this. Synthetic.
 ---
 {
  "season": "2026",

@@ -27,7 +27,8 @@ results/                       transcripts and aggregate JSON; ignored by git
 ```
 
 This is the layout `claude plugin eval` documents, so the same files serve
-that command when it is enabled (`regress.py --official`).
+that command when it is enabled (`regress.py --official`), less the argument
+variants below, which are this runner's own and are left out of its copy.
 
 ## Running
 
@@ -159,6 +160,15 @@ the server could not read.
 tool with no file answers `Unknown tool`, as the real gateway does for a tool
 the key cannot reach. Later directories override earlier ones file by file,
 which is how a case replaces one tool of the shared set.
+
+A tool whose answer changes shape with one argument gets a variant beside its
+file: `<tool>+<arg>.md` answers any call that carries a non-empty `<arg>`, and
+the tool's own file answers the rest. A variant is never a tool of its own, it
+overrides by directory like any mock, and the runner hashes it with the tool,
+so editing one stales the cases that call the tool. A variant goes with the
+body it varies: a case that overrides the tool's own file does not inherit
+the shared variants, and needs its own if it calls with that argument. `get_player_scores+recent.md`
+is the first (13 Dec 2026 PT): `recent` returns per-week rows, not one week.
 
 ## Graders
 

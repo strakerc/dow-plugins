@@ -34,7 +34,10 @@ FR_NAME = {}
 lgf = {f["id"]: f.get("name") for f in lg["franchises"]["franchise"]}
 
 def startable(fr):
-    """Only status ROSTER. Never IR, never taxi."""
+    """Only status ROSTER. Never IR, never taxi: this checks a lineup as MFL
+    takes it at submission, and MFL refuses a taxi starter. The skill's taxi
+    player in the optimum is promoted first (13 Dec 2026 PT), so it is a
+    ROSTER player by the time a lineup is submitted, and this rule stands."""
     return [p["id"] for p in fr["player"] if p.get("status") == "ROSTER"]
 
 def legal_splits():

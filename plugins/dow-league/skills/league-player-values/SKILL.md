@@ -89,7 +89,10 @@ how good the player is, and a below-market one is worth more than the name.
 - **A player absent from a source is unpriced, not worthless.** Report him
   separately and say the board could not price him. Chris Brazzell II and Mike
   Washington Jr. are both rostered and both missing from FantasyCalc. **Never let
-  a missing price read as a low one.**
+  a missing price read as a low one.** With one of two players unpriced there is
+  no market verdict: do not name the better asset on value, or lean one way
+  on "the evidence available". Give the priced player's value, the contract
+  and production facts for both, and say what would settle it.
 - **Confirm both sides can be named before comparing two players.** Truncation
   and tier caps fail silently, so a comparison can quietly become a comparison
   with nothing.

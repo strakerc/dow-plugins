@@ -511,8 +511,13 @@ def stage_official(args):
             continue
         tmp = Path(tempfile.mkdtemp(prefix=f"dow-official-{plugin}-"))
         shutil.copytree(ROOT / "plugins" / plugin, tmp / "plugin")
-        shutil.copytree(src, tmp / "plugin" / "evals")
-        shutil.copytree(ROOT / "validation" / "evals" / "mocks", tmp / "plugin" / "evals" / "mocks")
+        # `<tool>+<arg>.md` argument variants are this runner's own convention
+        # (mock_mcp_server.py): the official runner would list one as a tool
+        # named with a "+", so they stay out of its copy, and a case that
+        # needs one (the four lineup cases that read `recent`) cannot pass there.
+        variants = shutil.ignore_patterns("*+*.md")
+        shutil.copytree(src, tmp / "plugin" / "evals", ignore=variants)
+        shutil.copytree(ROOT / "validation" / "evals" / "mocks", tmp / "plugin" / "evals" / "mocks", ignore=variants)
         out = ROOT / "validation" / "evals" / "results" / f"official-{plugin}.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         cmd = [CLAUDE, "plugin", "eval", str(tmp / "plugin"), "--no-publish", "--ablation", "none",

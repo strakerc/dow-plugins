@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: '\b103\.6\b'
+pattern: '\b105\.5\b'
 match: contains
 ---

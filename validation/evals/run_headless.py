@@ -74,7 +74,7 @@ DISALLOWED = ["WebFetch", "WebSearch", "NotebookEdit", "Agent", "Artifact", "Sen
 
 # --------------------------------------------------------------- loading
 sys.path.insert(0, str(HERE))
-from mock_mcp_server import frontmatter, load_tools, parse_mock, served_path, visible  # the one parser
+from mock_mcp_server import frontmatter, load_tools, parse_mock, served_path, variant_paths, visible  # the one parser
 
 
 class JudgeUnreachable(Exception):
@@ -1042,6 +1042,7 @@ def evals_fp(case, tools=None):
             for t in tools:
                 p = served_path(SERVER, dirs, t)
                 paths.append(Path(p) if p else HERE / "mocks" / SERVER / f"{t}.md")
+                paths.extend(Path(v) for _, v in sorted(variant_paths(SERVER, dirs, t).items()))
     return _hash_paths(paths, extra=grader_engine())
 
 
@@ -1837,6 +1838,32 @@ def selftest():
     check("mock server: an owner sees every mock but the LM-only ones", onames == set(shared) - EXPECTED_LM_ONLY)
     check("mock server: an owner calling get_draft_results gets Unknown tool",
           bool(ocall) and "Unknown tool" in ocall.get("content", [{}])[0].get("text", "") and ocall.get("isError"))
+    # Argument variants (13 Dec 2026 PT): get_player_scores+recent.md answers a
+    # call that carries `recent`, the tool's own file answers one that does not,
+    # and a variant is never listed as a tool of its own.
+    vreqs = [reqs[0], reqs[1],
+             {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "get_player_scores", "arguments": {"players": "10001", "recent": "5"}}},
+             {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "get_player_scores", "arguments": {"players": "10001", "week": "AVG"}}}]
+    vby, _ = mcp_probe("owner", vreqs)
+    vtext = lambda i: vby.get(i, {}).get("result", {}).get("content", [{}])[0].get("text", "")
+    vnames = {t["name"] for t in vby.get(2, {}).get("result", {}).get("tools", [])}
+    check("mock server: a call with `recent` gets the +recent variant", '"through_week"' in vtext(3) and '"games_played"' in vtext(3), vtext(3)[:120])
+    check("mock server: a call without it gets the tool's own body", '"playerScore"' in vtext(4) and '"games_played"' not in vtext(4), vtext(4)[:120])
+    check("mock server: a variant is never a tool of its own", not any("+" in n for n in vnames), ", ".join(sorted(vnames)))
+    # A case that overrides the tool's own body does not inherit the shared
+    # variants written against the shared body (review, 13 Dec 2026 PT).
+    with tempfile.TemporaryDirectory() as td:
+        sh, own, none = (Path(td) / x for x in ("shared", "own", "none"))
+        MOCK = "---" + chr(10) + "description: x" + chr(10) + "---" + chr(10) + "{}" + chr(10)
+        for d in (sh, own, none):
+            (d / SERVER).mkdir(parents=True)
+        for d in (sh, own):
+            (d / SERVER / "get_player_scores.md").write_text(MOCK)
+        (sh / SERVER / "get_player_scores+recent.md").write_text(MOCK)
+        check("mock server: a case overriding the body drops the shared variants",
+              variant_paths(SERVER, [str(sh), str(own)], "get_player_scores") == {})
+        check("mock server: a case that does not override the body keeps them",
+              set(variant_paths(SERVER, [str(sh), str(none)], "get_player_scores")) == {"recent"})
 
     # the ledger's state machine, on a dict: new -> current -> stale / failed
     probe = cases[0]

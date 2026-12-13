@@ -110,9 +110,12 @@ Y?":
 2. **Re-read `get_weekly_results` and `get_rosters`** (steps 2 and 3). The
    owner may have changed the lineup or picked someone up since. **A narrow
    question is answered against the submitted ten**: a swap puts a bench
-   player in for a submitted starter, never a starter in. When both players
-   asked about already start, say so, and name the swap that would help
-   instead. A narrow answer still reads `get_injuries` for the players it
+   player (or a taxi player, with his promotion, as step 4 says) in for a
+   submitted starter, never a starter in. When both players
+   asked about already start, **open with that** ("both are already in
+   your lineup, so it isn't one or the other"), never with "start X", and
+   don't rank the two against each other; then name the swap that would
+   help instead. A narrow answer still reads `get_injuries` for the players it
    names (step 8).
 
 (27 Sep 2026 PT: one chat weighed two of the owner's own starters as options
@@ -131,8 +134,14 @@ cannot field one, say that instead (step 4).
 
 ### 2. The pool
 
-`get_rosters`, then **filter on `status`** — only `ROSTER` is startable. Never
-`INJURED_RESERVE`, never `TAXI_SQUAD`.
+`get_rosters`, then **filter on `status`**. `ROSTER` is startable as it
+stands. `TAXI_SQUAD` is in the pool too, **marked taxi**: he can start once
+he is promoted, which is a move the owner makes, so he is considered and
+never started silently (step 4 says how). `INJURED_RESERVE` is never in it.
+
+> Straker, 13 Dec 2026 PT: taxi squad players "should be considered", and the
+> answer has to say how to get them on the roster, "typically by moving
+> someone to IR or to taxi in return".
 
 Every roster row carries the player's name, position and NFL team. **A row
 that arrives without a name is unexamined, not known**: look that id up with
@@ -140,8 +149,8 @@ that arrives without a name is unexamined, not known**: look that id up with
 identified rather than starting it. Here that means starting somebody who was
 traded away.
 
-**Build the pool as one line per roster player — name, status, projection or
-NONE — before writing anything.** That list is your working, not the answer: the
+**Build the pool as one line per roster player — name, status (active or
+taxi), projection or NONE — before writing anything.** That list is your working, not the answer: the
 answer shows the tables and the "left out and why" line, and every NONE appears
 there by name as having no projection.
 
@@ -214,7 +223,9 @@ every way of splitting the ten across positions that the limits allow, fill
 each split from the top down, and keep the highest total. That is exhaustive,
 not a heuristic — it rebuilt all 36 real 2025 lineups (twelve teams, weeks 3, 8
 and 13), and a million random legal lineups per team never beat it
-(`validation/lineup-backtest/`).
+(`validation/lineup-backtest/`). The back-test's pool is active players only,
+as MFL takes a lineup at submission; a taxi player in the pool is the same
+method with one more name, and the evals cover that path.
 
 **Check the ten before you show it**, against the payloads you already hold:
 
@@ -222,19 +233,72 @@ and 13), and a million random legal lineups per team never beat it
 2. **Every position inside its `limit`.** The ten biggest projections ignore
    the limits, so they always total at least as much as the legal answer. A
    higher total than the method gives is a warning, not a better lineup.
-3. **Every player is in step 2's pool** — this owner's roster, status `ROSTER`.
-   The projection payload lists the whole league; a name in it is not a player
-   on this roster.
+3. **Every player is in step 2's pool** — this owner's roster, status `ROSTER`
+   or `TAXI_SQUAD`, never `INJURED_RESERVE`. The projection payload lists the
+   whole league; a name in it is not a player on this roster.
 4. **Nobody twice.**
 5. **Add the total again from the table's own numbers** and print it under the
    table.
 
 If a line fails, fix the ten and check again; never show a table that failed
-one. Then say it is legal, as step 1 requires.
+one. Then say it is legal, as step 1 requires; with a taxi player in it, say
+it is legal **once the promotions below are made**, and name them. MFL
+refuses a submitted lineup that starts a taxi player, so the ten is never
+"the lineup to enter" until he is promoted.
+
+**A taxi player who projects into the ten is IN the optimum table**, not
+in a side note or a second "option" under it: the table is the
+highest-projected ten, promotions included, and the active-only ten is the
+alternative line. He **is marked in the table** ("Nate Corbin, TE, taxi:
+promote first") **and gets the move that makes the lineup legal, right under
+it.** Promoting him takes an active roster spot. Count the owner's `ROSTER`
+rows against the active limit (18 in 2026 per `league-rules`; `rosterSize`
+in `get_league` is a cross-check, and when it is larger than that it counts
+taxi and IR in, so take `taxiSquad` and `injuredReserve` off it) once, and
+hand the open spots out across every taxi player in the ten, best projection
+first; the second taxi player gets a spot only if two are open:
+
+- **A spot is open for him:** promote him in MFL before his kickoff. Nothing
+  else moves.
+- **No spot is open: name who makes room, best first, and never a starter
+  in the ten either way.** Someone **IR-eligible**
+  (by `league-rules`' IR eligibility, which `get_injuries` alone does not
+  settle: matched by exact id as step 8 says, and a suspension or a
+  reserve list that rule excludes does not count) goes to IR, if an IR spot is free: count the owner's
+  `INJURED_RESERVE` rows against `injuredReserve` in `get_league` (4 in
+  2026). Otherwise a bench player **still taxi-eligible** (in his first two
+  NFL years, or on a rookie contract, which guarantees it: `league-rules`;
+  read his `draft_year` from `get_players` with `details: true`, and if it
+  is missing and he is not on a rookie contract, say you could not tell and
+  do not name him) goes down to taxi in the spot the promotion frees, but
+  not one promoted off taxi in the last 4 days (`get_transactions`, the
+  owner's moves). If neither exists, the only way is a release: then **the
+  table is the active-only ten**, and the taxi player is one line under it
+  (what he would add, and that making room means a cut whose cost is
+  `league-contracts`'; do not price it here). **If no active-only ten
+  exists either** (he is the only player who can fill a position), keep
+  him in the table, marked, and say the lineup is legal only after a cut
+  makes room for his promotion: the cut is required, its cost is
+  `league-contracts`', and which player to cut is the owner's call.
+- **Say what the move costs in time:** a promoted player cannot go back to
+  taxi for 4 days (`league-rules`), and a player moved down must be
+  taxi-eligible: MFL blocks the owner's whole lineup from submitting while
+  an ineligible player sits on taxi, so never lean on it to catch a wrong
+  move. The promotion itself changes no cap figure (taxi already counts in
+  full); a player sent to IR drops to 25% against the cap but still counts
+  in full toward the floor.
+
+**Then one line for the owner who would rather not make the move:** the ten
+from active players only, as the difference — "Without promoting Corbin:
+Eli Ward starts instead, 2.0 fewer projected points". The owner decides; neither line is
+dropped. **When no active-only ten exists** (the only player who can fill a
+position is on taxi), say so in that line instead: without the promotion
+there is no legal lineup, so the promotion is required, not optional. The
+comparison with what is submitted (below) is against the ten in the table.
 
 **If no split meets every limit from the pool** — the only tight end on injured
 reserve, say — there is no legal ten. Say so, name the position that is short
-and anyone at it on injured reserve or the taxi squad, and show no optimum table.
+and anyone at it on injured reserve, and show no optimum table.
 
 The back-test proves the method, not the model carrying it out: on 13 Sep 2026
 PT haiku started a player off another team's roster in one run, and added a
@@ -248,7 +312,9 @@ exactly what happened in one of two eval runs on 9 Sep 2026 PT.
 **Then set it against what is submitted.** Name every difference player for
 player with the projection gap, in one line each: "Luca Ferro is in for Wren
 Castillo, 0.0 against 5.5". Say when the submitted lineup already is the optimum.
-When nothing is submitted, say so and give the ten as the lineup to enter.
+When nothing is submitted, say so and give the ten as the lineup to enter,
+after the promotions it names if a taxi player is in it, with the
+active-only line beside it.
 
 ### 5. The opponent: read, or predict
 
@@ -263,7 +329,8 @@ game has not kicked off can still be swapped. Do not run the optimiser on their
 roster and present that instead of what they submitted.
 
 **Only when they have not submitted, predict.** Run step 4's optimiser on their
-roster and **say that it is a prediction.** The entire correlation layer is
+active roster, without their taxi squad (a promotion is their move, not one
+to assume), and **say that it is a prediction.** The entire correlation layer is
 conditional on it. **Weight it by certainty:** a manager's only startable
 quarterback is near-certain; their fifth receiver is a coin flip. Lean on the
 confident parts and say which parts are not.
@@ -355,24 +422,69 @@ a `gamesUnavailable` note, or `get_points_allowed` missing from the connector
 other, and if both are gone say the matchup could not be read. Nothing about a
 defence comes from memory.
 
-**Season form — the ten, plus any left-out player who projects no worse than
+**Recent form — the ten, plus any left-out player who projects no worse than
 three points below the lowest projection in the ten.** `get_player_scores`
-twice, with `players` set to those ids comma-separated: `week="AVG"` and
-`week="YTD"`. AVG is YTD divided by the weeks he has a score for — a week he
-played and scored nothing counts, a week he sat out does not (measured 21 Sep
-2026 PT). So YTD divided by AVG is how many games the average rests on; say it
-when it is one or two. An id with no row, or an average of zero, has not
-scored this season: say "no points yet this season" and divide nothing. Do not
-build form from single weeks: a week that comes back 0 for every player was not read (measured 21 Sep
-2026 PT), and it is not a scoreless week.
+once, with `players` set to those ids comma-separated and `recent="5"`: each
+player's last five completed weeks, every week marked `played` or with why
+there was no game, with `games_played` and `avg_played` over the played weeks
+only. If it refuses because there are more than 60 ids, or because the
+reply would be too long, split the ids across calls.
+
+> Straker, 13 Dec 2026 PT: an answer gave a points-per-game figure "over the
+> last x games" for a quarterback who had not played in all of them — he was
+> the backup, then the starter. A week he did not play is not a game.
+
+- **When the owner quotes a per-game figure** ("10 a game over his last
+  five"), **answer it with the right one**, as a number with its count:
+  "17.2 a game over 3 games played in the last 5 weeks; he did not play in
+  weeks 5 and 6". Listing his scores without that figure leaves the owner's
+  wrong number standing.
+- **Every per-game figure is over games played, with both counts written:**
+  "12.2 a game over 2 games played in the last 5 weeks". The window is
+  weeks, not games, so never call it his last five games, and it is the
+  payload's `weeks`, not the number asked for: early in the season there
+  are fewer ("over 2 games played in the 2 completed weeks"), and
+  `windowNote` says so. Never divide by
+  the window, and never count a week that is not `played` (`bye`, `did not
+  play`, `not final`, `no score`, `not read`, or blank) as a zero. A
+  `played` week of 0 is a game. A `not final` week is a postponed game
+  still to come, not a missed one; a `not read` week is unknown, so say
+  the figure leaves it out. Season `AVG` and `YTD` are not this figure:
+  they mix every role he has had this season, so leave them out of a lineup
+  answer unless the owner asks for the season.
+- **Read the weekly line for a role change before you average it.** Signs:
+  `did not play` weeks and then played weeks (back from injury, or newly
+  active); played weeks and then `did not play` (hurt, benched, released);
+  played weeks a role apart (a quarterback at 0 to 2 points in relief, then
+  15 as the starter); a trade or signing in the window (`get_transactions`,
+  or a run of `did not play` weeks around a move), since `team` here is his
+  current team only. **When the line shows one, do not give one average across it.** Split
+  it at the change and give the weeks since, with the scores: "14.6 and 9.7
+  in his two games since week 12, after 1.0 in relief in week 10 and
+  nothing in weeks 9 and 11; looks like a new starter". Say what the line
+  suggests as something to check, not a fact: MFL's scores cannot say
+  whether a week was a start. Look for the cause in `get_injuries` (step 8)
+  and say it when you find it.
+- `games_played` of 0 is "no games in the window" (name its weeks): say it,
+  and divide nothing. An id with no row is the same.
+- **If `get_player_scores` rejects `recent`, or answers without `weeks` and
+  `games_played`** (a connector from before 13 Dec 2026 PT ignores the
+  argument and sends one week), take the current week from
+  `get_nfl_schedule` with no `week` (or the week asked about), read the five
+  weeks before it one at a time with `week`, and treat a blank `score` as no
+  game. This path cannot tell a bye from a missed game, so say "no game",
+  never which. A week that comes back 0 for every player was not read (measured
+  21 Sep 2026 PT): leave it out and say so, never a scoreless week. Never
+  fall back to `AVG` for a recent figure.
 
 **What gets written: one clause after the name, only where it is notable —
 and the bench is checked the same way as the ten.** A clause is earned by:
 
 - The opponent is in the softest or the stingiest quarter of `ranked_teams`
   for his position — of 32, ranks 25 and up, or 8 and down.
-- His season average is four or more points away from this week's projection,
-  either way.
+- His average over games played (above) is four or more points away from
+  this week's projection, either way, or his weekly line shows a role
+  change. A role change always earns its clause, with the split figures.
 
 Everyone else gets nothing; twenty clauses of "average matchup" bury the two
 that matter. Those two thresholds only choose what earns a clause, and the
@@ -409,7 +521,9 @@ the second.
 - A player projected zero or with no projection is not a matchup candidate.
   No defence is soft enough to help a player who is not expected to play.
 - Form far from the projection is "go look" — a role change, a return from
-  injury, one huge game — not a verdict in either direction (step 8's rule
+  injury, one huge game — not a verdict in either direction. The projection
+  is still the ranking input: a new starter's projection already carries
+  his new role (step 8's rule
   about variance applies here unchanged).
 
 **Its own labelled section, after the opponent section, ending in one line:**

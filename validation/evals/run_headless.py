@@ -433,16 +433,19 @@ def print_baseline(cmp_, name=""):
         print(f"          baseline: {cmp_['label']}{(' ' + name) if name else ''} -- {cmp_['detail']}")
 
 
-def print_baseline_summary(results, args):
+def print_baseline_summary(results, args, failed=None):
     """The run against the last one, and, with --summary-json, the same
-    counts for regress.py to put on its stage line."""
+    counts for regress.py to put on its stage line, and the cases that failed
+    (regress.py retries those once). Not in grader_engine(): editing this
+    stales no recorded pass."""
     head, lines, counts = baseline_summary(results)
     print(f"against the last run: {head}")
     for line in lines:
         print(line)
     if getattr(args, "summary_json", None):
         try:
-            Path(args.summary_json).write_text(json.dumps({"head": head, "counts": counts}), encoding="utf-8")
+            Path(args.summary_json).write_text(json.dumps({"head": head, "counts": counts,
+                                                             **({"failed": sorted(failed)} if failed is not None else {})}), encoding="utf-8")
         except OSError as e:
             print(f"warning: could not write {args.summary_json} ({e})", file=sys.stderr)
 
@@ -1496,7 +1499,8 @@ def main_run(args):
                               "unreachable": dead, "skippedBelowFloor": skipped}}
     (results_dir / "aggregate-result.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(f"\n{n_pass}/{len(report)} cases passed, ${total_cost:.2f}, results in {results_dir.relative_to(ROOT)}")
-    print_baseline_summary([(e["case"], e.get("baseline")) for e in report], args)
+    print_baseline_summary([(e["case"], e.get("baseline")) for e in report], args,
+                           failed=[e["case"] for e in report if not e["passed"]])
     if dead:
         print("MODEL UNREACHABLE: the suite did not run. Nothing above is a pass.\n"
               "  The note on the run says why. Not logged in:  claude auth login  (from a real terminal);\n"

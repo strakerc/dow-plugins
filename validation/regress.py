@@ -124,7 +124,8 @@ REPORT_MODELS = "haiku,codex:gpt-6-luna"
 DEFAULT_EFFORTS = "low,high"
 # ORDER AND FAIL-FAST. Straker, 13 Sep 2026 PT, after a day in which every red
 # matrix kept running its remaining stages on combinations that were going to
-# be rerun after the fix anyway: gating combinations run cheapest first,
+# be rerun after the fix anyway: gating combinations run cheapest first
+# (Claude before Codex from 13 Dec 2026 PT; see matrix_cost),
 # report models last, and the matrix STOPS at the first gating stage that
 # fails. Nothing is lost by stopping -- the ledger holds only passes, so the
 # combinations that did not run stay unverified and run on the next --evals
@@ -133,7 +134,7 @@ DEFAULT_EFFORTS = "low,high"
 # of that run is the record under every combination. --no-fail-fast does the
 # same by hand. The cost table is relative, from per-case costs measured that
 # day (sonnet low ~0.2, sonnet high ~0.35, opus low ~0.5, opus high ~0.7,
-# haiku ~0.1); a model it does not know sorts last among the gating stages.
+# haiku ~0.1); a model it does not know sorts last within its family.
 MODEL_COST = {"haiku": 1, "sonnet": 3, "opus": 6, "fable": 12,
               # Codex runs come off the ChatGPT plan's Codex limits, not
               # dollars; ordered by OpenAI list price relative to the above.
@@ -300,11 +301,9 @@ def working_plugins_tree():
 
 
 # ---------------------------------------------------------------- evals
-def stage_evals(args, gates=True):
-    """One model at one effort. `gates=False` is a REPORT_MODELS run: the
-    cases run and print exactly as for a gating model, but a failed case is
-    a NOTE and the stage returns 0. Unreachable (2) still propagates -- the
-    login is shared, so nothing else ran either."""
+def run_eval_cases(args):
+    """One run_headless pass for args.model at args.effort. Returns (exit code,
+    the baseline line, the names of the cases that failed)."""
     cmd = [PY, "validation/evals/run_headless.py", "--model", args.model,
            "--judge-model", args.judge_model, "--runs", str(args.runs),
            "--parallel", str(args.parallel)]
@@ -326,15 +325,62 @@ def stage_evals(args, gates=True):
     try:
         p = run(cmd, timeout=6 * 3600)
         try:
-            baseline = json.loads(Path(summary).read_text(encoding="utf-8") or "{}").get("head")
+            doc = json.loads(Path(summary).read_text(encoding="utf-8") or "{}")
         except (OSError, ValueError):
-            baseline = None
+            doc = {}
     finally:
         try:
             os.remove(summary)
         except OSError:
             pass
-    if p.returncode == 2:
+    # The failed cases, as the runner wrote them; None when it wrote none
+    # (it crashed, or it is an older runner), which means no retry.
+    failed = doc.get("failed")
+    return p.returncode, doc.get("head"), failed
+
+
+# RETRY ONCE. Straker, 13 Dec 2026 PT ("add the retry of 1 logic"): the same
+# prompt gives a different answer on each run and an llm grader is a model
+# too, so a case that passes nine runs in ten goes red now and then, and on a
+# 12-combination matrix that stopped the gate several times a day on cases
+# that passed on an identical rerun. A gating stage that fails reruns its
+# failed cases once (the ledger holds only passes, so the rerun is exactly
+# those cases). A case that passes on the
+# retry passes, and is named FLAKY on the stage line, so a case that keeps
+# flaking is seen and fixed rather than retried past. A case that fails twice
+# fails. --all and --post-push do not retry: a forced run reruns every case,
+# and the post-push run is the record.
+def stage_evals(args, gates=True):
+    """One model at one effort. `gates=False` is a REPORT_MODELS run: the
+    cases run and print exactly as for a gating model, but a failed case is
+    a NOTE and the stage returns 0. Unreachable (2) still propagates -- the
+    login is shared, so nothing else ran either."""
+    rc, baseline, failed = run_eval_cases(args)
+    flaky = []
+    if rc == 1 and gates and not getattr(args, "all", False):
+        if not failed:
+            print("  note: no retry -- the runner wrote no failed-case list (it stopped early, crashed, "
+                  "or selected no case)")
+        else:
+            # One rerun, in parallel: the ledger holds only passes, so a plain
+            # rerun is exactly the failed cases (plus any case that went stale
+            # meanwhile, which is right to run).
+            print(f"  retrying {len(failed)} failed case(s) once: {', '.join(failed)}")
+            r2, b2, f2 = run_eval_cases(args)
+            if r2 == 2:
+                rc = 2
+            elif r2 in (0, 1) and f2 is not None:
+                flaky = [n for n in failed if n not in set(f2 or [])]
+                rc = r2
+                if b2:
+                    baseline = f"{baseline}; on the retry: {b2}" if baseline else f"on the retry: {b2}"
+            else:
+                # The retry ran nothing it could report (exit 0 with nothing to
+                # run, a crash, a timeout): no case counts as passed on it.
+                print(f"  note: the retry exited {r2} without a failed-case list; "
+                      "the first run's failures stand")
+                rc = r2 if r2 not in (0,) else 1
+    if rc == 2:
         fix = ("`codex login`, or wait for the ChatGPT plan's Codex limits to reset"
                if str(args.model).startswith("codex:") else
                "`claude auth login` in a real terminal, or wait for the usage limit to reset")
@@ -347,11 +393,13 @@ def stage_evals(args, gates=True):
                  else ", stale and failed only"))
     if baseline:
         detail += f"; against the last run: {baseline}"
-    if p.returncode != 0 and not gates:
+    if flaky:
+        detail += f"; FLAKY (failed, then passed on the retry): {', '.join(flaky)}"
+    if rc != 0 and not gates:
         say(label, "NOTE", detail + "; failures reported, not gating")
         return 0
-    say(label, "PASS" if p.returncode == 0 else "FAIL", detail)
-    return p.returncode
+    say(label, "PASS" if rc == 0 else "FAIL", detail)
+    return rc
 
 
 # --------------------------------------------------------------- the CLIs
@@ -440,9 +488,14 @@ def evals_matrix(args):
 
 
 def matrix_cost(combo):
-    """Sort key: cheapest combination first. Unknown models sort last."""
+    """Sort key: Claude before Codex, then cheapest combination first.
+    Unknown models sort last within their family. Claude first is Straker's,
+    13 Dec 2026 PT: the Codex rows come off a plan limit that runs out, so
+    they run only once every Claude row is green, and a red Claude row stops
+    the matrix before any Codex credit is spent."""
     m, e = combo
-    return (MODEL_COST.get(m, max(MODEL_COST.values()) + 1) * EFFORT_COST.get(e, 1.5), m, e)
+    return (m.startswith("codex:"),
+            MODEL_COST.get(m, max(MODEL_COST.values()) + 1) * EFFORT_COST.get(e, 1.5), m, e)
 
 
 def stage_official(args):

@@ -24,6 +24,13 @@ can echo what it was asked for (league-lineup asserts the echoed week matches).
 Later --mocks directories override earlier ones file by file, which is how a
 case overrides one tool of the shared set.
 
+A tool whose answer changes shape with one argument has a VARIANT beside it:
+<tool>+<arg>.md is served instead of <tool>.md whenever the call carries a
+non-empty <arg> (later directories win, as above; the first variant whose
+argument is present, in name order, is the one served). A variant is never a
+tool of its own. Added 13 Dec 2026 PT for get_player_scores' `recent`, whose
+per-week rows are not the single-week body.
+
 This mirrors the layout `claude plugin eval` documents for its own mocks
 (<eval dir>/mocks/<server>/<tool>.md), so the same files serve both runners.
 
@@ -96,7 +103,7 @@ def served_path(server, dirs, tool):
     """The file load_tools serves for `tool`: later dirs win, `_`-prefixed
     files are private. The one answer to "which mock does this case read",
     for the server and for the runner's fingerprint alike."""
-    if tool.startswith("_"):
+    if tool.startswith("_") or "+" in tool:
         return None
     found = None
     for d in dirs:
@@ -104,6 +111,40 @@ def served_path(server, dirs, tool):
         if os.path.isfile(cand):
             found = cand
     return found
+
+
+def variant_paths(server, dirs, tool):
+    """{arg: path} for every <tool>+<arg>.md the dirs hold, later dirs winning
+    per argument. The runner hashes these with the tool's own mock, so a
+    variant edit stales the cases that call the tool."""
+    out = {}
+    if tool.startswith("_") or "+" in tool:
+        return out
+    # A variant belongs with the body it varies: a case that overrides the
+    # tool's own mock does not inherit an earlier directory's variants, which
+    # were written against a different body.
+    start = 0
+    for i, d in enumerate(dirs):
+        if os.path.isfile(os.path.join(d, server, tool + ".md")):
+            start = i
+    for d in dirs[start:]:
+        sub = os.path.join(d, server)
+        if not os.path.isdir(sub):
+            continue
+        for fn in sorted(os.listdir(sub)):
+            if fn.startswith(tool + "+") and fn.endswith(".md"):
+                out[fn[len(tool) + 1:-3]] = os.path.join(sub, fn)
+    return out
+
+
+def body_for(server, dirs, tool, default_body, args):
+    """The body a call is answered with: a variant whose argument the call
+    carries, else the tool's own."""
+    for arg, path in sorted(variant_paths(server, dirs, tool).items()):
+        v = args.get(arg)
+        if v is not None and str(v).strip() != "":
+            return parse_mock(path)[1]
+    return default_body
 
 
 # The gateway's own argument schemas, copied from the live connector's tools/list
@@ -239,8 +280,12 @@ SCHEMAS = {
     "description": "Optional four-digit season, e.g. '2023'. Defaults to the current season. Use for history — auction prices, past contracts, prior standings.",
     "type": "string"
    },
+   "recent": {
+    "description": "Last N completed weeks, 1-8: one row per week per player (points, or no game marked `bye`, `did not play`, `not final` for a postponed game or `no score` when his team is unknown or he is a free agent; a week MFL refused is `not read`, never a zero), with games_played and avg_played over played weeks only. Needs `players`, at most 60; not with `position` or `count`.",
+    "type": "string"
+   },
    "week": {
-    "description": "1-21, or 'YTD' for totals, or 'AVG' for per-game.",
+    "description": "1-21, or 'YTD' for totals, or 'AVG' for per-game. Ignored when `recent` is set.",
     "type": "string"
    }
   }
@@ -456,7 +501,7 @@ def load_tools(server, dirs):
         if not os.path.isdir(sub):
             continue
         for fn in sorted(os.listdir(sub)):
-            if fn.endswith(".md") and not fn.startswith("_"):
+            if fn.endswith(".md") and not fn.startswith("_") and "+" not in fn:
                 tools[fn[:-3]] = parse_mock(os.path.join(sub, fn))
     return tools
 
@@ -508,7 +553,7 @@ def main():
             name, args = params.get("name"), params.get("arguments") or {}
             if name in tools:
                 send({"jsonrpc": "2.0", "id": rid, "result": {
-                    "content": [{"type": "text", "text": render(tools[name][1], args)}],
+                    "content": [{"type": "text", "text": render(body_for(a.server, a.mocks, name, tools[name][1], args), args)}],
                     "isError": False}})
             else:
                 send({"jsonrpc": "2.0", "id": rid, "result": {

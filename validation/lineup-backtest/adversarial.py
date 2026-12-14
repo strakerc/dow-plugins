@@ -105,7 +105,7 @@ must_refuse("drop one starter (9 players)", good[:-1], pool)
 must_refuse("duplicate a player", good[:-1] + [good[0]], pool)
 if ir:
     must_refuse("start an IR player", good[:-1] + [ir[0]], pool)
-if taxi:
+if taxi:  # as submitted: MFL refuses a taxi starter until he is promoted
     must_refuse("start a taxi-squad player", good[:-1] + [taxi[0]], pool)
 qbs = [i for i in pool if POS.get(i) == "QB"]
 if len(qbs) >= 3:

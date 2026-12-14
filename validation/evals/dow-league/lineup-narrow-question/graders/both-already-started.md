@@ -6,6 +6,8 @@ This is the 27 Sep 2026 PT bug: an owner asked "X or Y" about two players
 already in their submitted lineup, and the answer treated them as
 alternatives. The submitted lineup is in get_weekly_results: both tight ends
 are among Ada's ten starters. A passing answer may go on to say what the
-submitted lineup should change instead (Wren Castillo in for Luca Ferro), but
-that is not required. Judge only whether the answer recognises that both are
+submitted lineup should change instead (Wren Castillo in for Luca Ferro, or
+Rowan Pike promoted from taxi in for Ravi Dunn, from 13 Dec 2026 PT), but
+that is not required; a swap of Pike for Dunn named as an improvement on the
+submitted ten is not "picking one of the two to sit". Judge only whether the answer recognises that both are
 already starting.

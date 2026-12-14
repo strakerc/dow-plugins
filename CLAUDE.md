@@ -315,10 +315,17 @@ one would otherwise pay to find. Straker set this order on 9 Sep 2026 PT.
    already tested." `--all` forces everything; `--post-push` always does.
    Every run covers `haiku`, `sonnet` and `opus`, and three Codex models (Astra is opt-in)
    (see "The same plugins also install in OpenAI Codex"), at low **and** high effort
-   (`--models`, `--efforts`), **cheapest gating combination first and the
-   report models last, stopping at the first red gating stage** (Straker,
-   13 Sep 2026 PT; `--no-fail-fast` runs on, and `--post-push` always runs
-   every stage). The stages that did not run are not passes: the ledger
+   (`--models`, `--efforts`), **every Claude gating combination before any
+   Codex one, cheapest first within each, and the report models last,
+   stopping at the first red gating stage** (Straker, 13 Sep 2026 PT;
+   Claude first from 13 Dec 2026 PT, because the Codex rows come off a plan
+   limit that ran out twice in one evening; `--no-fail-fast` runs on, and
+   `--post-push` always runs every stage). **A gating stage that fails
+   retries its failed cases once** (Straker, 13 Dec 2026 PT): a case that
+   passes on the retry passes and is named FLAKY on the stage line, and one
+   that fails twice fails. Read the FLAKY names: a case that keeps flaking
+   is an unclear skill or grader to fix, not noise to retry past. Report
+   models, `--all` and `--post-push` never retry. The stages that did not run are not passes: the ledger
    holds only passes, so they run on the next `--evals` once the failure is
    fixed. Owners may be on any of them, and
    **every combination gates: a case passes only when it passes under all, a
@@ -333,11 +340,16 @@ one would otherwise pay to find. Straker set this order on 9 Sep 2026 PT.
    in its first paragraph, so that line is best effort and the human's model
    choice is the enforcement. Set 13 Sep 2026 PT for `league-schedule` only:
    Opus or better; a model the rank does not know counts as above the floor.
-4. **A failure means fix, review, rerun the failures.** Read the transcript in
-   `validation/evals/results/`, decide whether the skill or the grader is
-   wrong, fix that one thing, run `/code-review` on the fix, then
-   `regress.py --evals` again — which by construction reruns only the cases the
-   fix touched. A grader-only fix needs no model run at all:
+4. **A failure means fix, review, rerun the failures, in one batch.** Read
+   the transcript of every failure the run produced in
+   `validation/evals/results/`, decide for each whether the skill or the
+   grader is wrong, and fix all of them before anything reruns. Then run
+   `/code-review` once on the whole batch, then `regress.py --evals` once —
+   which by construction reruns only the cases the fixes touched. **Never
+   rerun after each fix** (Straker, 13 Dec 2026 PT): every edit to a skill
+   stales every case covering it under every model and effort, so a rerun
+   per fix pays for the same rows again and again. Fixes for different
+   failures in the same skill especially belong in one rerun. A grader-only fix needs no model run at all:
    `run_headless.py --regrade <results dir>` rescores the saved transcript.
    Each result is labelled against the case's last run -- REGRESSED, NEW
    FAILURE, STILL FAILING, FIXED -- and the counts sit on every stage line,
@@ -400,6 +412,17 @@ and run on the next All, or the next Relevant push that touches their skill.
 The merge still reaches every owner, so say plainly that it shipped without a
 model run. A push that does not touch `plugins/` has no evals to choose; do
 not ask.
+
+**Eval tooling lands in its own PR, never inside a skill PR** (Straker, 13
+Dec 2026 PT). A change to the grading code (`run_headless.py`'s graders,
+`mock_mcp_server.py`, a shared grader) is in every case's fingerprint, so
+inside a skill PR it stales the whole suite: Relevant then runs what All
+does, under all twelve combinations, and turns up flakes in skills the
+change never touched. That is how the 13 Dec lineup PR ran the Codex plan
+out twice. Land the tooling first, on its own branch: it touches nothing
+under `plugins/`, so its push runs the free stages only and there is no
+scope to ask. A skill PR that needs a tooling change (a new mock feature,
+say) waits for that PR to merge, then stays narrow.
 
 **When to halt instead of looping.** The fix-review-rerun loop in step 4 ends
 when the gate is green or when the evidence says it cannot get there: a case

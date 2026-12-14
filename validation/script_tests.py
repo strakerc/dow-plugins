@@ -520,5 +520,78 @@ class BuildSchedule(Fixture):
         self.assertEqual(out.count("[PASS]"), 8)
 
 
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+
+class EvalMatrix(unittest.TestCase):
+    """regress.py's matrix order and retry-once (Straker, 13 Dec 2026 PT)."""
+
+    def setUp(self):
+        import regress
+        from unittest import mock
+        self.r = regress
+        self.r.results.clear()
+        self.mock = mock
+
+    def args(self, **kw):
+        from types import SimpleNamespace
+        base = dict(model="sonnet", effort="low", case=None, all=False, post_push=False,
+                    models="sonnet", efforts="low", full=False)
+        base.update(kw)
+        return SimpleNamespace(**base)
+
+    def stage(self, outcomes, **kw):
+        calls = []
+        def run_eval_cases(args):
+            calls.append(1)
+            return outcomes[len(calls) - 1]
+        gates = kw.pop("gates", True)
+        with self.mock.patch.object(self.r, "run_eval_cases", run_eval_cases):
+            rc = self.r.stage_evals(self.args(**kw), gates=gates)
+        return rc, len(calls), self.r.results[-1] if self.r.results else None
+
+    def test_claude_rows_run_before_codex(self):
+        ms = self.r.DEFAULT_MODELS.split(",")
+        order = [m for m, _ in sorted(((m, e) for m in ms for e in ("low", "high")), key=self.r.matrix_cost)]
+        first_codex = next(i for i, m in enumerate(order) if m.startswith("codex:"))
+        self.assertTrue(all(not m.startswith("codex:") for m in order[:first_codex]))
+        self.assertTrue(all(m.startswith("codex:") for m in order[first_codex:]))
+
+    def test_a_flake_passes_and_is_named_with_both_baselines(self):
+        rc, n, line = self.stage([(1, "1 regressed", ["dow-league/a"]), (0, "1 fixed", [])])
+        self.assertEqual((rc, n, line[1]), (0, 2, "PASS"))
+        self.assertIn("FLAKY", line[2])
+        self.assertIn("dow-league/a", line[2])
+        self.assertIn("1 regressed", line[2])
+
+    def test_failing_twice_fails_and_names_only_the_flake(self):
+        rc, n, line = self.stage([(1, None, ["dow-league/a", "dow-league/b"]), (1, None, ["dow-league/b"])])
+        self.assertEqual((rc, n, line[1]), (1, 2, "FAIL"))
+        self.assertIn("dow-league/a", line[2])
+        self.assertNotIn("dow-league/b", line[2].split("FLAKY", 1)[-1])
+
+    def test_unreadable_retry_names_no_flake(self):
+        rc, n, line = self.stage([(1, None, ["dow-league/a"]), (1, None, None)])
+        self.assertEqual(rc, 1)
+        self.assertNotIn("FLAKY", line[2])
+
+    def test_a_retry_that_ran_nothing_is_not_a_pass(self):
+        rc, n, line = self.stage([(1, None, ["dow-league/a"]), (0, None, None)])
+        self.assertEqual(rc, 1)
+        self.assertNotIn("FLAKY", line[2])
+
+    def test_no_failed_list_means_no_retry(self):
+        rc, n, _ = self.stage([(1, None, None)])
+        self.assertEqual((rc, n), (1, 1))
+
+    def test_report_models_and_forced_runs_never_retry(self):
+        self.assertEqual(self.stage([(1, None, ["dow-league/a"])], model="haiku", gates=False)[:2], (0, 1))
+        self.assertEqual(self.stage([(1, None, ["dow-league/a"])], post_push=True, all=True)[:2], (1, 1))
+
+    def test_unreachable_on_retry_is_unreachable_but_a_timeout_is_not(self):
+        self.assertEqual(self.stage([(1, None, ["dow-league/a"]), (2, None, None)])[0], 2)
+        self.assertEqual(self.stage([(1, None, ["dow-league/a"]), (124, None, None)])[0], 124)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

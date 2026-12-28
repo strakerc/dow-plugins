@@ -66,8 +66,9 @@ and the wrong version shipped an entire season's schedule before anyone noticed.
   anyone's in the league — is a roster check: invoke `league-contracts`.
 
 **The IR asymmetry catches people:** 25% against the cap, 100% against the floor.
-Cutting an IR player also costs 100% of the remaining contract, not 25% — the cap
-relief does not follow him out the door. For an injured rookie, IR is cheaper
+Cutting an IR player on a guaranteed contract also costs 100% of the remaining
+contract, not 25% (a Free Agent deal is 25% on IR or off it) — the cap relief
+does not follow him out the door. For an injured rookie, IR is cheaper
 than taxi against the cap (25% vs 100%), though 100% is what counts toward the
 floor.
 
@@ -163,7 +164,7 @@ NFL years or taxi eligibility, and it does not block a short-term the year after
 - **Price a named player's cut off his own contract type, read first** from
   `get_rosters` (his `contractInfo`). Never quote 100% for a player whose
   contract you have not read: if he is on a Free Agent deal it is a quarter,
-  unless he is on IR (100%) or another rule above or below applies.
+  on IR or not, unless another rule above or below applies.
 - **A rookie cut between years 1 and 2 of a rookie deal carries no penalty.**
 - **An expired contract is not a cut.** Walking away from a player whose deal has
   ended costs nothing, so never quote a cut cost against a player whose decision

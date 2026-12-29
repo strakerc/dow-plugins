@@ -162,8 +162,8 @@ the draft. Three gaps to handle:
   printing either. `drafted_by` in that season's draft results shows who that was.
 - **`became` says the slot could not be worked out:** tell the owner that. Do not
   infer it from the drafters.
-- **`pickOutcomesUnavailable` is set:** call again for one franchise or fewer
-  days. If it is still set, say the outcome could not be read.
+- **`pickOutcomesUnavailable` is set:** call again with `transaction_type="TRADE"`
+  for one franchise. If it is still set, say the outcome could not be read.
 
 **The drafter is not always the owner who ended up with him.** A rookie traded
 later still counts as his drafter's pick, and what the drafter got for him is

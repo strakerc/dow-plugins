@@ -143,10 +143,11 @@ record means X's column is the one that gave it.
   likely early August. Once the pick is used it is unfixable.
 - **It has settled** once a one-sided trade shows Pat giving Zef a 2027 3rd,
   whoever's it was first and whoever holds it now. Look in `get_transactions` for
-  season 2026, and 2027 once that season exists. A 3rd Zef got from anyone else
-  settles nothing; one Pat sent him inside a normal two-sided trade is a question
-  for the two of them, so say it is unclear. After the 2027 rookie draft it is no
-  longer outstanding either way.
+  season 2026, and 2027 once that season exists, where the same pick reads as a
+  "2027 rookie pick 3.xx". A 3rd Zef got from anyone else settles nothing; one Pat
+  sent him inside a normal two-sided trade is a question for the two of them, so
+  say it is unclear. If the 2027 rookie draft passes with no such trade, say it
+  was never paid and is for the two of them and the LMs to sort out.
 
 Full history, the corrected trade record, and the resolved case are in
 `conditional-picks.md`.
@@ -225,13 +226,14 @@ construction cannot see it.
   not involve the owner asked about, say that too: "Conditional obligations: the
   one on record is Pat owing Zef a 2027 3rd, which does not touch Blake's picks."
   The record is in this file, so "couldn't verify the sheet" or "the records don't
-  say" is never the answer. MFL cannot show these, so a count without the line is
+  say" never replaces it. MFL cannot show these, so a count without the line is
   silently incomplete; an obligation recorded backwards is worse than none.
 - **Before writing that line, read the trades** with
-  `get_transactions(transaction_type="TRADE")` for the seasons named there. Add any one-sided trade involving
-  the owner asked about as a likely conditional, and if the recorded one
-  has settled, say so instead of calling it owed. If the call fails,
-  still name the recorded one.
+  `get_transactions(transaction_type="TRADE")` for the seasons named there. If the
+  recorded one has settled, say so instead of calling it owed. A one-sided trade
+  involving the owner asked about goes on the line too, as a likely settlement or
+  an incomplete record, not as something still owed. If the call fails, name the
+  recorded one and say you could not check whether it has been paid.
 - Don't explain the format back to the reader.
 
 ## Worth proposing to the league

@@ -216,13 +216,16 @@ construction cannot see it.
 - **Never quote the script's raw output either.** `own gone: [4]` is a column
   name, not English — write "his own 2027 4th is gone". The ledger prints for a
   developer; you are writing for an owner.
-- **Every pick count ends with one line that begins "Conditional obligations:"** —
-  the outstanding one from the section above with who owes whom, or "none affecting
-  <owner>" after checking the gSheet language and the one-sided trades. The line is
-  not optional and it is not a preamble: MFL cannot show these, so an answer
-  without it is silently incomplete. Raise it especially before any trade
-  involving that year and round; an obligation recorded backwards is worse than
-  none.
+- **Every pick count ends with one line that begins "Conditional obligations:"**
+  and names the outstanding one recorded above, with who owes whom. When it does
+  not involve the owner asked about, say that too: "Conditional obligations: the
+  one on record is Pat owing Zef a 2027 3rd, which does not touch Blake's picks."
+  The record is in this file, so the line needs no lookup: "couldn't verify the
+  sheet" or "the records don't say" is not an answer, and may only be added after
+  the obligation is named. MFL cannot show these, so a count without the line is
+  silently incomplete. If a one-sided trade involving this owner turned up, add
+  it. Raise the obligation especially before any trade involving that year and
+  round; one recorded backwards is worse than none.
 - Don't explain the format back to the reader.
 
 ## Worth proposing to the league

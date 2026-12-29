@@ -4,7 +4,7 @@
 
 ## What was run?
 
-<!-- The free gate, the eval scope chosen and its result, what is NOT covered. -->
+<!-- The free gate, the eval scope chosen and its result, the one Codex review and what was done with each finding (or that Straker skipped it), what is NOT covered. -->
 
 ## What will owners notice?
 

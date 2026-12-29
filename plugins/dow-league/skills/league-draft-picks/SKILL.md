@@ -220,9 +220,10 @@ construction cannot see it.
   and names the outstanding one recorded above, with who owes whom. When it does
   not involve the owner asked about, say that too: "Conditional obligations: the
   one on record is Pat owing Zef a 2027 3rd, which does not touch Blake's picks."
-  The record is in this file, so the line needs no lookup: "couldn't verify the
-  sheet" or "the records don't say" is not an answer, and may only be added after
-  the obligation is named. MFL cannot show these, so a count without the line is
+  The record is in this file and its settlement test above needs only the picks
+  you already read, so "couldn't verify the sheet" or "the records don't say" is
+  not an answer. Once Zef holds a 2027 3rd that did not start as his, say it looks
+  settled and no longer owed. MFL cannot show these, so a count without the line is
   silently incomplete. If a one-sided trade involving this owner turned up, add
   it. Raise the obligation especially before any trade involving that year and
   round; one recorded backwards is worse than none.

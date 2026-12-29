@@ -158,7 +158,8 @@ drafters finds a different pick. The trade is often in an earlier season than
 the draft. Three gaps to handle:
 
 - **The label says "origin unresolved":** match the raw `FP_` code beside it to
-  the franchise id, and name the owner without printing either.
+  the franchise id, and name whoever ran that team in the trade's season, without
+  printing either. `drafted_by` in that season's draft results shows who that was.
 - **`became` says the slot could not be worked out:** tell the owner that. Do not
   infer it from the drafters.
 - **`pickOutcomesUnavailable` is set:** call again for one franchise or fewer

@@ -141,11 +141,12 @@ record means X's column is the one that gave it.
 - Check window **mid-Dec 2026 → mid-Jan 2027** (precedent: the previous
   conditional settled 31 Dec). **Hard backstop: before the 2027 rookie draft**,
   likely early August. Once the pick is used it is unfixable.
-- To check whether it has settled: has Pat given Zef a 2027 3rd, his own or
-  Paul's, in a trade since? Look in `get_transactions` for the 2026 and 2027
-  seasons. A 3rd Zef got from anyone else settles nothing, and one he has since
-  traded on still settled it. After the 2027 rookie draft it is no longer
-  outstanding either way.
+- **It has settled** once a one-sided trade shows Pat giving Zef a 2027 3rd,
+  whoever's it was first and whoever holds it now. Look in `get_transactions` for
+  season 2026, and 2027 once that season exists. A 3rd Zef got from anyone else
+  settles nothing; one Pat sent him inside a normal two-sided trade is a question
+  for the two of them, so say it is unclear. After the 2027 rookie draft it is no
+  longer outstanding either way.
 
 Full history, the corrected trade record, and the resolved case are in
 `conditional-picks.md`.
@@ -226,10 +227,10 @@ construction cannot see it.
   The record is in this file, so "couldn't verify the sheet" or "the records don't
   say" is never the answer. MFL cannot show these, so a count without the line is
   silently incomplete; an obligation recorded backwards is worse than none.
-- **Before writing that line, read this season's trades** with
-  `get_transactions(transaction_type="TRADE")`. Add any one-sided trade involving
-  the owner asked about as a likely conditional, and if the settlement test above
-  is met, say the recorded one looks settled instead of owed. If the call fails,
+- **Before writing that line, read the trades** with
+  `get_transactions(transaction_type="TRADE")` for the seasons named there. Add any one-sided trade involving
+  the owner asked about as a likely conditional, and if the recorded one
+  has settled, say so instead of calling it owed. If the call fails,
   still name the recorded one.
 - Don't explain the format back to the reader.
 

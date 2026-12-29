@@ -106,8 +106,10 @@ player's previous salary.
 Owners still use the old names: short-term was formerly **"Option A"**, and
 long-term was formerly **"Option B"**.
 
-`[2026, effective 2028]` A short-term extension signed 2028 or later has year 2
-at **+10**, not +5 — so the first year anyone actually pays it is **2030**.
+`[2026, effective 2028]` When the original **short-term** was signed 2028 or
+later, its extension has year 2 at **+10**, not +5 — so the first year anyone
+actually pays it is **2030**. An extension signed in 2028 off a 2027 short-term
+keeps +5.
 
 *Worked example:* drafted at 10 → short-term 15 → extension 25 then 30.
 Would be 35 in year 4 if the short-term was signed 2028 or later.

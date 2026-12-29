@@ -130,8 +130,9 @@ Owners still use the old names: short-term was formerly "Option A", long-term
 extends at 32, then 37; writing 27 is the plain short-term price, which is the one
 option a short-term cannot take again.
 
-`[2026, effective 2028]` A short-term extension signed 2028+ has year 2 at +10
-rather than +5 — first actually paid in **2030**.
+`[2026, effective 2028]` When the original **short-term** was signed 2028+, its
+extension has year 2 at +10 rather than +5 — first actually paid in **2030**. An
+extension signed in 2028 off a 2027 short-term keeps +5.
 
 `[2026, effective 2028]` **Rookie extension:** after a rookie deal expires, an
 optional one year at 1st round +5, 2nd +4, 3rd +3, 4th +2. Available

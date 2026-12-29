@@ -141,8 +141,11 @@ record means X's column is the one that gave it.
 - Check window **mid-Dec 2026 → mid-Jan 2027** (precedent: the previous
   conditional settled 31 Dec). **Hard backstop: before the 2027 rookie draft**,
   likely early August. Once the pick is used it is unfixable.
-- To check whether it has settled: does Zef hold any 2027 round-3 pick that did
-  not originate with him?
+- To check whether it has settled: has Pat given Zef a 2027 3rd, his own or
+  Paul's, in a trade since? Look in `get_transactions` for the 2026 and 2027
+  seasons. A 3rd Zef got from anyone else settles nothing, and one he has since
+  traded on still settled it. After the 2027 rookie draft it is no longer
+  outstanding either way.
 
 Full history, the corrected trade record, and the resolved case are in
 `conditional-picks.md`.
@@ -220,13 +223,14 @@ construction cannot see it.
   and names the outstanding one recorded above, with who owes whom. When it does
   not involve the owner asked about, say that too: "Conditional obligations: the
   one on record is Pat owing Zef a 2027 3rd, which does not touch Blake's picks."
-  The record is in this file and its settlement test above needs only the picks
-  you already read, so "couldn't verify the sheet" or "the records don't say" is
-  not an answer. Once Zef holds a 2027 3rd that did not start as his, say it looks
-  settled and no longer owed. MFL cannot show these, so a count without the line is
-  silently incomplete. If a one-sided trade involving this owner turned up, add
-  it. Raise the obligation especially before any trade involving that year and
-  round; one recorded backwards is worse than none.
+  The record is in this file, so "couldn't verify the sheet" or "the records don't
+  say" is never the answer. MFL cannot show these, so a count without the line is
+  silently incomplete; an obligation recorded backwards is worse than none.
+- **Before writing that line, read this season's trades** with
+  `get_transactions(transaction_type="TRADE")`. Add any one-sided trade involving
+  the owner asked about as a likely conditional, and if the settlement test above
+  is met, say the recorded one looks settled instead of owed. If the call fails,
+  still name the recorded one.
 - Don't explain the format back to the reader.
 
 ## Worth proposing to the league

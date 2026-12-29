@@ -364,6 +364,18 @@ one would otherwise pay to find. Straker set this order on 9 Sep 2026 PT.
 6. Only on **All**: `python3 validation/regress.py --post-push` — every case,
    forced, against what actually shipped.
 
+**One OpenAI review before the merge.** Straker's rule, 29 Dec 2026 PT, for
+this repo and `dow-workers` (whose CLAUDE.md, "Before every merge", has the
+full text). Once a PR is up, run one Codex review of it on his laptop
+(`codex review --base origin/main`, from a temporary worktree), fix what is
+real, wait for CI on the new head, then merge on his go-ahead; one given before
+the review covers the merge. One run per PR: his OpenAI plan is small, and the
+Codex eval rows draw on it too. A `SKILL.md` counts as code here, because models read it;
+a PR that touches only docs no model or owner reads does not need it. Run it
+before the paid evals where you can, since a fix to a skill stales them.
+**Straker can skip it** for a PR by saying so; only he can, and the PR body
+records it.
+
 **The push choice — Straker's, surfaced every time.** Set 13 Sep 2026 PT: he
 batches changes and wants to spend usage deliberately, so the eval scope is not
 a fixed rule. When `plugins/` has changed, the free gate is green and review is

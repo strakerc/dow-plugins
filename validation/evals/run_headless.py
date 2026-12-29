@@ -1816,7 +1816,7 @@ def selftest():
     # `roles:` line -- and pinned to the set the gateway's LM_ONLY routes carry a
     # mock for, so losing one `roles: lm` line is caught (audit check 9 compares
     # every mock's role to the routes themselves).
-    EXPECTED_LM_ONLY = {"get_draft_results", "list_channels", "send_message"}
+    EXPECTED_LM_ONLY = {"list_channels", "send_message"}
     lm_only = {n for n, (meta, _) in shared.items() if visible(meta, "lm") and not visible(meta, "owner")}
     reqs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
@@ -1831,12 +1831,12 @@ def selftest():
     check("mock server: the LM-only mocks are exactly the gateway's", lm_only == EXPECTED_LM_ONLY,
           ", ".join(sorted(lm_only)))
     oreqs = [reqs[0], reqs[1],
-             {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "get_draft_results", "arguments": {}}}]
+             {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "list_channels", "arguments": {}}}]
     oby, _ = mcp_probe("owner", oreqs)
     onames = {t["name"] for t in oby.get(2, {}).get("result", {}).get("tools", [])}
     ocall = oby.get(3, {}).get("result", {})
     check("mock server: an owner sees every mock but the LM-only ones", onames == set(shared) - EXPECTED_LM_ONLY)
-    check("mock server: an owner calling get_draft_results gets Unknown tool",
+    check("mock server: an owner calling list_channels gets Unknown tool",
           bool(ocall) and "Unknown tool" in ocall.get("content", [{}])[0].get("text", "") and ocall.get("isError"))
     # Argument variants (13 Dec 2026 PT): get_player_scores+recent.md answers a
     # call that carries `recent`, the tool's own file answers one that does not,

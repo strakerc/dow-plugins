@@ -141,15 +141,13 @@ record means X's column is the one that gave it.
 - Check window **mid-Dec 2026 → mid-Jan 2027** (precedent: the previous
   conditional settled 31 Dec). **Hard backstop: before the 2027 rookie draft**,
   likely early August. Once the pick is used it is unfixable.
-- **It has settled** once a one-sided trade shows Pat giving Zef the latest 2027
-  3rd he held, by the 2026 finish as above, whoever holds it now. If he sent an
-  earlier one, or you cannot tell which it was, say so and that the two of them
-  should confirm it, not that it is paid. Look in `get_transactions` for
-  season 2026, and 2027 once that season exists, where the same pick reads as a
-  "2027 rookie pick 3.xx". A 3rd Zef got from anyone else settles nothing; one Pat
-  sent him inside a normal two-sided trade is a question for the two of them, so
-  say it is unclear. If the 2027 rookie draft passes with no such trade, say it
-  was never paid and is for the two of them and the LMs to sort out.
+- **You never declare it settled; Pat and Zef do.** Look in `get_transactions` for
+  season 2026, and 2027 once that season exists, for a trade in which Pat gave Zef
+  a 2027 3rd (in season 2027 it reads "2027 rookie pick 3.xx"). If there is one,
+  say which 3rd moved and when, that it may be the payment, and that the two of
+  them should confirm it was the latest one. If there is none, it is still owed,
+  or, once the 2027 rookie draft is over, never paid. A 3rd Zef got from anyone
+  else has nothing to do with it.
 
 Full history, the corrected trade record, and the resolved case are in
 `conditional-picks.md`.
@@ -231,8 +229,8 @@ construction cannot see it.
   say" never replaces it. MFL cannot show these, so a count without the line is
   silently incomplete; an obligation recorded backwards is worse than none.
 - **Before writing that line, read the trades** with
-  `get_transactions(transaction_type="TRADE")` for the seasons named there. If the
-  recorded one has settled, say so instead of calling it owed. A one-sided trade
+  `get_transactions(transaction_type="TRADE")` for the seasons named there. If Pat
+  has sent Zef a 2027 3rd, say so as described there. Any other one-sided trade
   involving the owner asked about goes on the line too, as a likely settlement or
   an incomplete record, not as something still owed. If the call fails, name the
   recorded one and say you could not check whether it has been paid.

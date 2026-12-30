@@ -141,8 +141,10 @@ record means X's column is the one that gave it.
 - Check window **mid-Dec 2026 → mid-Jan 2027** (precedent: the previous
   conditional settled 31 Dec). **Hard backstop: before the 2027 rookie draft**,
   likely early August. Once the pick is used it is unfixable.
-- **It has settled** once a one-sided trade shows Pat giving Zef a 2027 3rd,
-  whoever's it was first and whoever holds it now. Look in `get_transactions` for
+- **It has settled** once a one-sided trade shows Pat giving Zef the latest 2027
+  3rd he held, by the 2026 finish as above, whoever holds it now. If he sent an
+  earlier one, or you cannot tell which it was, say so and that the two of them
+  should confirm it, not that it is paid. Look in `get_transactions` for
   season 2026, and 2027 once that season exists, where the same pick reads as a
   "2027 rookie pick 3.xx". A 3rd Zef got from anyone else settles nothing; one Pat
   sent him inside a normal two-sided trade is a question for the two of them, so

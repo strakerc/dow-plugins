@@ -144,8 +144,10 @@ record means X's column is the one that gave it.
 - **You never declare it settled; Pat and Zef do.** Look in `get_transactions` for
   season 2026, and 2027 once that season exists, for a trade in which Pat gave Zef
   a 2027 3rd (in season 2027 it reads "2027 rookie pick 3.xx"). If there is one,
-  say which 3rd moved and when, that it may be the payment, and that the two of
-  them should confirm it was the latest one. If there is none, it is still owed,
+  say which 3rd moved, when, and what Zef gave back if anything (nothing back is
+  the usual sign of a payment), and that the two of them should confirm it paid
+  the debt with the latest one. Do not judge which was latest yourself: playoff
+  finishes move the order. If there is none, it is still owed,
   or, once the 2027 rookie draft is over, never paid. A 3rd Zef got from anyone
   else has nothing to do with it.
 
@@ -230,7 +232,7 @@ construction cannot see it.
   silently incomplete; an obligation recorded backwards is worse than none.
 - **Before writing that line, read the trades** with
   `get_transactions(transaction_type="TRADE")` for the seasons named there. If Pat
-  has sent Zef a 2027 3rd, say so as described there. Any other one-sided trade
+  has sent Zef a 2027 3rd, say that as described there in place of "owing". Any other one-sided trade
   involving the owner asked about goes on the line too, as a likely settlement or
   an incomplete record, not as something still owed. If the call fails, name the
   recorded one and say you could not check whether it has been paid.

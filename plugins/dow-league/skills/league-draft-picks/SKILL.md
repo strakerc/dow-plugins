@@ -66,10 +66,12 @@ both numbers start at zero — `DP_1_3` is round 2, pick 4, not round 1, pick 3.
 same way. Confirm any `DP_` reference against `get_draft_results` for that
 season before naming a slot: an off-by-one here produces a plausible pick with
 no error anywhere. Found 7 Sep 2026 PT, when `DP_1_3` in a 2026 trade was reported
-as 1.03 and was actually 2.04. A member cannot call `get_draft_results` — it is
-LM-only — so use `get_rosters` for that season instead: its `drafted` field
-carries the slot for anyone still rostered at season end. If that does not
-settle it, name the decoded slot marked unverified, never the code.
+as 1.03 and was actually 2.04. Its `slot`, `player_name` and `drafted_by` fields
+give the pick, the player and the owner who made it. If that call fails, use
+`get_rosters` for that season: its `drafted` field carries the slot for anyone
+still rostered at season end, though the roster shows who held him then, not who
+drafted him. If that does not settle it, name the decoded slot marked
+unverified, never the code.
 
 **Only the upcoming three seasons are tradeable.** In the 2026 offseason
 that is 2027, 2028 and 2029.
@@ -139,8 +141,15 @@ record means X's column is the one that gave it.
 - Check window **mid-Dec 2026 → mid-Jan 2027** (precedent: the previous
   conditional settled 31 Dec). **Hard backstop: before the 2027 rookie draft**,
   likely early August. Once the pick is used it is unfixable.
-- To check whether it has settled: does Zef hold any 2027 round-3 pick that did
-  not originate with him?
+- **You never declare it settled; Pat and Zef do.** Look in `get_transactions` for
+  season 2026, and 2027 once that season exists, for a trade in which Pat gave Zef
+  a 2027 3rd (in season 2027 it reads "2027 rookie pick 3.xx"). If there is one,
+  say which 3rd moved, when, and what Zef gave back if anything (nothing back is
+  the usual sign of a payment), and that the two of them should confirm it paid
+  the debt with the latest one. Do not judge which was latest yourself: playoff
+  finishes move the order. If there is none, it is still owed,
+  or, once the 2027 rookie draft is over, never paid. A 3rd Zef got from anyone
+  else has nothing to do with it.
 
 Full history, the corrected trade record, and the resolved case are in
 `conditional-picks.md`.
@@ -214,13 +223,19 @@ construction cannot see it.
 - **Never quote the script's raw output either.** `own gone: [4]` is a column
   name, not English — write "his own 2027 4th is gone". The ledger prints for a
   developer; you are writing for an owner.
-- **Every pick count ends with one line that begins "Conditional obligations:"** —
-  the outstanding one from the section above with who owes whom, or "none affecting
-  <owner>" after checking the gSheet language and the one-sided trades. The line is
-  not optional and it is not a preamble: MFL cannot show these, so an answer
-  without it is silently incomplete. Raise it especially before any trade
-  involving that year and round; an obligation recorded backwards is worse than
-  none.
+- **Every pick count ends with one line that begins "Conditional obligations:"**
+  and names the outstanding one recorded above, with who owes whom. When it does
+  not involve the owner asked about, say that too: "Conditional obligations: the
+  one on record is Pat owing Zef a 2027 3rd, which does not touch Blake's picks."
+  The record is in this file, so "couldn't verify the sheet" or "the records don't
+  say" never replaces it. MFL cannot show these, so a count without the line is
+  silently incomplete; an obligation recorded backwards is worse than none.
+- **Before writing that line, read the trades** with
+  `get_transactions(transaction_type="TRADE")` for the seasons named there. If Pat
+  has sent Zef a 2027 3rd, say that as described there in place of "owing". Any other one-sided trade
+  involving the owner asked about goes on the line too, as a likely settlement or
+  an incomplete record, not as something still owed. If the call fails, name the
+  recorded one and say you could not check whether it has been paid.
 - Don't explain the format back to the reader.
 
 ## Worth proposing to the league

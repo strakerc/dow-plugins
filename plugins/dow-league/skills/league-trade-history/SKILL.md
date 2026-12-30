@@ -67,7 +67,8 @@ afterwards is not.
 |---|---|
 | Find the trades | `get_transactions` with `transaction_type="TRADE"` and a `season` |
 | Name the players | `get_players` with the full id list — never skip an id |
-| What a pick became | `get_draft_results` with the draft's season — **LM-only, see below** |
+| What a traded pick became | `became` on that pick in the trade row's `..._gave_up_decoded` list |
+| Who drafted whom, or who went at a slot | `get_draft_results` with the draft's season |
 | What each player has done since | `get_player_scores` — pull `week=YTD` **and** `week=AVG` |
 | Who was cut, and what it cost | `get_salary_adjustments` with the season |
 | Is he even still owned | `get_free_agents`, plus current `get_rosters` |
@@ -98,10 +99,9 @@ not read the same way**:
   `DP_` against `get_draft_results` before naming a slot out loud: an off-by-one
   produces a completely plausible wrong pick with no error anywhere. This has
   already happened once, on 7 Sep 2026 PT.
-- **If you cannot make that call** -- a member cannot; see the LM-only section
-  below -- try the `get_rosters` fallback described there. If that does not
-  settle the slot, write the decoded slot marked unverified ("pick 2.04, slot
-  unverified" for the example above) and stop.
+- **If that call fails**, try the `get_rosters` fallback in the draft section
+  below. If that does not settle the slot, write the decoded slot marked
+  unverified ("pick 2.04, slot unverified" for the example above) and stop.
 - **Rule 1 in the header covers your working too.** The code is never shown --
   not in backticks, not as "best-effort decode of" (a sonnet run did exactly
   that, 13 Sep 2026 PT).
@@ -137,16 +137,42 @@ If neither tool is available, say the time is unconverted rather than guess.
 
 ---
 
-## `get_draft_results` is LM-only
+## Reading `get_draft_results`
 
-It is the cleanest way to say what a pick became, and **members do not have it.**
-A tool a key cannot reach reports as `Unknown tool`, not as a permission error, so
-this looks like a broken skill when it is a role boundary.
+Every owner can call it, for any season from 2019 on. Each pick carries:
 
-**The fallback, which members do have:** `get_rosters` with the draft's `season`
-carries a `drafted` field per player — `1.05 (2025)` for a rookie-draft slot. Scan
-the snapshot for the slot you want. It finds anyone still rostered at season's
-end and misses anyone cut before it, so say the pick's outcome is best-effort
+- **`slot`** — the pick as owners say it, `1.05`. Match a decoded `DP_` slot to
+  this.
+- **`player_name`** — who was taken. If the answer carries `namesUnavailable`
+  instead, resolve the `player` ids with `get_players`.
+- **`drafted_by`** — the owner who made the pick, as of that draft. Name this
+  person, not whoever runs the franchise now: one team has changed hands, and its
+  earlier drafts belong to its former owner.
+
+A pick with a `slot` and no `drafted_by` has not been made yet in the current
+season's draft; in a past season it was skipped.
+
+**It does not say whose pick it was originally.** To follow a traded pick
+("Paul's 2025 2nd"), use `became` on the trade row; looking for Paul among the
+drafters finds a different pick. The trade is often in an earlier season than
+the draft. Three gaps to handle:
+
+- **The label says "origin unresolved":** match the raw `FP_` code beside it to
+  the franchise id, and name whoever ran that team in the trade's season, without
+  printing either. `drafted_by` in that season's draft results shows who that was.
+- **`became` says the slot could not be worked out:** tell the owner that. Do not
+  infer it from the drafters.
+- **`pickOutcomesUnavailable` is set:** call again with `transaction_type="TRADE"`
+  for one franchise. If it is still set, say the outcome could not be read.
+
+**The drafter is not always the owner who ended up with him.** A rookie traded
+later still counts as his drafter's pick, and what the drafter got for him is
+part of how that pick turned out.
+
+**If the call fails or returns nothing**, `get_rosters` with the draft's `season`
+carries a `drafted` field per player — `1.05 (2025)` for a rookie-draft slot. It
+finds anyone still rostered at season's end and misses anyone cut before it, and
+it shows who held him then, not who drafted him. Say the answer is best-effort
 rather than presenting a gap as "nobody was taken."
 
 ---

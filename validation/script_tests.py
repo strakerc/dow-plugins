@@ -589,6 +589,18 @@ class EvalMatrix(unittest.TestCase):
             raise ValueError("no list")
         self.assertEqual(self.matrix(broken, models="sonnet,codex:sol"), (2, []))
 
+    def test_a_malformed_codex_catalogue_is_a_reason_not_a_traceback(self):
+        import run_headless
+        def printed(models):
+            done = subprocess.CompletedProcess([], 0, json.dumps({"models": models}), "")
+            return self.mock.patch.object(run_headless.subprocess, "run", lambda *a, **k: done)
+        good = {"slug": "gpt-6.2-sol", "visibility": "list"}
+        with printed([good, {"slug": "hidden", "visibility": "hide"}]):
+            self.assertEqual(run_headless.codex_catalogue("codex"), ["gpt-6.2-sol"])
+        for bad in ([good, "text"], [good, {"slug": None, "visibility": "list"}], [{"visibility": "list"}], None):
+            with printed(bad), self.assertRaises(ValueError):
+                run_headless.codex_catalogue("codex")
+
     def test_a_flake_passes_and_is_named_with_both_baselines(self):
         rc, n, line = self.stage([(1, "1 regressed", ["dow-league/a"]), (0, "1 fixed", [])])
         self.assertEqual((rc, n, line[1]), (0, 2, "PASS"))

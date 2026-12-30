@@ -525,8 +525,11 @@ def codex_catalogue(codex):
                            encoding="utf-8", errors="replace", timeout=120)
         if p.returncode != 0:
             raise ValueError(f"exit {p.returncode}: {(p.stderr or '').strip()[-200:]}")
-        return [m["slug"] for m in json.loads(p.stdout)["models"] if m.get("visibility") == "list"]
-    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as e:
+        slugs = [m["slug"] for m in json.loads(p.stdout)["models"] if m.get("visibility") == "list"]
+        if not all(isinstance(s, str) for s in slugs):
+            raise ValueError("a model with no name")
+        return slugs
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError) as e:
         raise ValueError(f"could not read the model list from `codex debug models` ({e}); "
                          "update the codex CLI, or name an exact model such as codex:gpt-6.2-sol") from e
 

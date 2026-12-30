@@ -171,8 +171,7 @@ def model_rank(model):
     if model in MODEL_RANK:
         return MODEL_RANK[model]
     if is_codex(model):
-        fam = str(model).rsplit("-", 1)[-1].lower()
-        return CODEX_FAMILY_RANK.get(fam)
+        return CODEX_FAMILY_RANK.get(codex_family(model))
     return None
 
 
@@ -477,7 +476,7 @@ def mcp_config(case, tmp):
 # --------------------------------------------------------------- codex
 # From 28 Nov 2026 PT the plugins also install in OpenAI Codex, and the suite
 # runs the same cases there (Straker: "expand what the eval test suite is").
-# A model named `codex:<slug>` (e.g. `codex:gpt-6.2-sol`) runs through
+# A model named `codex:<family>` (`codex:sol`) or `codex:<slug>` runs through
 # `codex exec --json` instead of `claude -p`. Everything after the run is
 # shared: the transcript is translated into the shape parse_stream returns,
 # so every grader, the ledger and the judge (still Claude) work unchanged.
@@ -501,6 +500,62 @@ def find_codex():
                 return str(exe)
         return None        # only the shim: refuse it rather than mangle every -c value
     return c
+
+
+# THE NEWEST OF EACH FAMILY, NEVER A PINNED VERSION (Straker, 29 Dec 2026 PT:
+# "Can we unpin the versions in OpenAI to always run on the latest?"). Claude
+# has aliases (`sonnet`); Codex has none for these families, so `codex:sol` is
+# looked up in the catalogue the CLI itself offers (`codex debug models`, which
+# refreshes from OpenAI). The slug it resolves to is what runs and what the
+# ledger is keyed on, so a new version is "new" and runs, and passes already
+# recorded under a slug still count. A slug given in full runs as given.
+CODEX_SLUG_RE = re.compile(r"gpt-(\d+(?:\.\d+)*)-([a-z]+)")
+
+
+def codex_family(model):
+    """`sol` for codex:sol and codex:gpt-6.2-sol alike."""
+    return re.split(r"[:-]", str(model))[-1].lower()
+
+
+def codex_catalogue(codex):
+    """The model slugs this codex CLI offers in its picker. Raises ValueError
+    with the reason when it cannot say: a guess would test the wrong model."""
+    try:
+        p = subprocess.run([codex or "codex", "debug", "models"], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=120)
+        if p.returncode != 0:
+            raise ValueError(f"exit {p.returncode}: {(p.stderr or '').strip()[-200:]}")
+        slugs = [m["slug"] for m in json.loads(p.stdout)["models"] if m.get("visibility") == "list"]
+        if not all(isinstance(s, str) for s in slugs):
+            raise ValueError("a model with no name")
+        return slugs
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise ValueError(f"could not read the model list from `codex debug models` ({e}); "
+                         "update the codex CLI, or name an exact model such as codex:gpt-6.2-sol") from e
+
+
+def newest_codex(family, slugs):
+    """The highest version of one family among the slugs, compared as numbers
+    (6.10 is newer than 6.2), or None."""
+    found = [(tuple(int(n) for n in m.group(1).split(".")), s) for s in slugs
+             if (m := CODEX_SLUG_RE.fullmatch(s)) and m.group(2) == family]
+    return max(found)[1] if found else None
+
+
+def resolve_codex(models, codex):
+    """`models` with every codex:<family> replaced by codex:<newest slug>.
+    The catalogue is read only when there is a family name to look up."""
+    wanted = {m for m in models if is_codex(m) and m[len(CODEX_PREFIX):] in CODEX_FAMILY_RANK}
+    if not wanted:
+        return list(models)
+    slugs = codex_catalogue(codex)
+    out = {}
+    for m in wanted:
+        slug = newest_codex(codex_family(m), slugs)
+        if not slug:
+            raise ValueError(f"the codex CLI offers no {codex_family(m)} model (it lists {', '.join(slugs)})")
+        out[m] = CODEX_PREFIX + slug
+    return [out.get(m, m) for m in models]
 
 
 # A skill "fires" in Codex when the model reads its SKILL.md: Codex lists each
@@ -1340,6 +1395,11 @@ def print_ledger(args):
     if args.tag:
         cases = [c for c in cases if any(tg in c["tags"] for tg in args.tag)]
     models = [x.strip() for x in (args.models or args.model).split(",") if x.strip()] or [args.model]
+    try:
+        models = resolve_codex(models, find_codex())
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 2
     counts = {}
     changed = changed_set(args.changed_skills)
     for m in models:
@@ -1378,6 +1438,13 @@ def main_run(args):
     if not cases:
         print("no cases selected", file=sys.stderr)
         return 1
+    try:
+        args.model, *own = resolve_codex([args.model] + [c["model"] for c in cases], find_codex())
+    except ValueError as e:
+        print(e, file=sys.stderr)
+        return 2
+    for c, m in zip(cases, own):
+        c["model"] = m
     skipped = []
     kept = []
     for c in cases:
@@ -1563,7 +1630,20 @@ def selftest():
           unreachable({"tools": [], "last": "I could not read the file.", "rc": 0, "shell_blocked": 3})
           and not unreachable({"tools": [("Bash", {})], "last": "x", "rc": 0, "shell_blocked": 1, "shell_ok": 1}))
     check("codex: floor ranks", model_rank("codex:gpt-6.2-sol") == 1 and model_rank("codex:gpt-6.2-astra") == 3
-          and model_rank("codex:gpt-6-luna") == 0 and model_rank("codex:gpt-9-nova") is None)
+          and model_rank("codex:gpt-6-luna") == 0 and model_rank("codex:gpt-9-nova") is None
+          and model_rank("codex:sol") == 1)
+    offered = ["gpt-6.2-sol", "gpt-6.10-sol", "gpt-6-sol", "gpt-6-luna", "gpt-7-sol-preview", "gpt-5.5"]
+    check("codex: a family is its highest version, compared as numbers",
+          newest_codex("sol", offered) == "gpt-6.10-sol" and newest_codex("luna", offered) == "gpt-6-luna"
+          and newest_codex("terra", offered) is None)
+    check("codex: exact slugs and Claude aliases never touch the catalogue",
+          resolve_codex(["sonnet", None, "codex:gpt-6-sol"], "no-such-codex") == ["sonnet", None, "codex:gpt-6-sol"])
+    try:
+        resolve_codex(["codex:sol"], "no-such-codex")
+        unread = False
+    except ValueError:
+        unread = True
+    check("codex: an unreadable catalogue is an error, not a guess", unread)
     check("regex contains +", grade_regex({"pattern": r"\$375", "match": "contains"}, t)[0])
     check("regex contains -", not grade_regex({"pattern": r"\$400", "match": "contains"}, t)[0])
     check("regex not_contains +", grade_regex({"pattern": r"FP_\d", "match": "not_contains"}, t)[0])

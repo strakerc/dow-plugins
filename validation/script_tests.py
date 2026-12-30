@@ -558,6 +558,49 @@ class EvalMatrix(unittest.TestCase):
         self.assertTrue(all(not m.startswith("codex:") for m in order[:first_codex]))
         self.assertTrue(all(m.startswith("codex:") for m in order[first_codex:]))
 
+    def matrix(self, catalogue, **kw):
+        """evals_matrix with the CLIs and the model stubbed: (exit, [(model, gates)])."""
+        import run_headless
+        ran = []
+        def stage(args, gates=True):
+            ran.append((args.model, gates))
+            return 0
+        a = self.args(report_models=self.r.REPORT_MODELS, **kw)
+        with self.mock.patch.object(self.r, "cli_preflight", lambda models: []), \
+                self.mock.patch.object(self.r, "stage_evals", stage), \
+                self.mock.patch.object(run_headless, "codex_catalogue", catalogue):
+            return self.r.evals_matrix(a), ran
+
+    def test_codex_families_run_on_the_newest_version_offered(self):
+        offered = ["gpt-6.2-sol", "gpt-6.3-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-6.1-luna", "gpt-6.3-astra"]
+        rc, ran = self.matrix(lambda codex: offered, models=self.r.DEFAULT_MODELS)
+        self.assertEqual(rc, 0)
+        self.assertEqual(ran, [("sonnet", True), ("opus", True), ("codex:gpt-6.1-terra", True),
+                               ("codex:gpt-6.3-sol", True), ("haiku", False), ("codex:gpt-6.1-luna", False)])
+
+    def test_astra_is_opt_in_and_a_luna_named_in_full_still_only_reports(self):
+        self.assertNotIn("astra", self.r.DEFAULT_MODELS)
+        self.assertIn("codex:astra", self.r.PREMIUM_MODELS)
+        _, ran = self.matrix(None, models="codex:gpt-6-luna")
+        self.assertEqual(ran, [("codex:gpt-6-luna", False)])
+
+    def test_an_unreadable_codex_catalogue_stops_before_any_model(self):
+        def broken(codex):
+            raise ValueError("no list")
+        self.assertEqual(self.matrix(broken, models="sonnet,codex:sol"), (2, []))
+
+    def test_a_malformed_codex_catalogue_is_a_reason_not_a_traceback(self):
+        import run_headless
+        def printed(models):
+            done = subprocess.CompletedProcess([], 0, json.dumps({"models": models}), "")
+            return self.mock.patch.object(run_headless.subprocess, "run", lambda *a, **k: done)
+        good = {"slug": "gpt-6.2-sol", "visibility": "list"}
+        with printed([good, {"slug": "hidden", "visibility": "hide"}]):
+            self.assertEqual(run_headless.codex_catalogue("codex"), ["gpt-6.2-sol"])
+        for bad in ([good, "text"], [good, {"slug": None, "visibility": "list"}], [{"visibility": "list"}], None):
+            with printed(bad), self.assertRaises(ValueError):
+                run_headless.codex_catalogue("codex")
+
     def test_a_flake_passes_and_is_named_with_both_baselines(self):
         rc, n, line = self.stage([(1, "1 regressed", ["dow-league/a"]), (0, "1 fixed", [])])
         self.assertEqual((rc, n, line[1]), (0, 2, "PASS"))

@@ -74,7 +74,7 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 PY = sys.executable
 CLAUDE = shutil.which("claude") or str(Path.home() / ".local" / "bin" / "claude")
 sys.path.insert(0, str(Path(__file__).resolve().parent / "evals"))
-from run_headless import find_codex          # the binary the runner itself will use
+from run_headless import codex_family, find_codex, is_codex, resolve_codex   # the binary and names the runner itself uses
 CODEX = find_codex() or "codex"
 EARLY_ACCESS = re.compile(r"^`plugin eval` is currently in early access\s*$", re.M)
 # The matrix every eval run covers: models x efforts. Owners on claude.ai may
@@ -106,8 +106,10 @@ EARLY_ACCESS = re.compile(r"^`plugin eval` is currently in early access\s*$", re
 # cheapest). Straker's bar, the same day: "the lowest tier model is
 # report-only, but the others block" -- Luna sits where haiku does. Older
 # versions in Codex's picker are not tested: members pick the newest, and
-# OpenAI retires the old ones from Codex on a schedule. When a family ships
-# a new version, move its entry here.
+# OpenAI retires the old ones from Codex on a schedule. No version is written
+# here (Straker, 29 Dec 2026 PT): `codex:sol` is resolved to the newest Sol the
+# codex CLI offers when a run starts (run_headless.py, resolve_codex). A new
+# version has no passes yet, so its first run covers every case.
 #
 # PREMIUM, OPT-IN (Straker, 28 Nov 2026 PT): "Claude should run Fable as
 # well. Just use the latest version (no pinned version). If cost is an issue,
@@ -117,10 +119,10 @@ EARLY_ACCESS = re.compile(r"^`plugin eval` is currently in early access\s*$", re
 # (how it reaches the pre-push hook), and the push question asks every time.
 # When they run, they gate like any other model.
 CLAUDE_MODELS = "haiku,sonnet,opus"
-CODEX_MODELS = "codex:gpt-6.2-sol,codex:gpt-6.1-terra,codex:gpt-6-luna"
-PREMIUM_MODELS = "fable,codex:gpt-6.2-astra"
+CODEX_MODELS = "codex:sol,codex:terra,codex:luna"
+PREMIUM_MODELS = "fable,codex:astra"
 DEFAULT_MODELS = f"{CLAUDE_MODELS},{CODEX_MODELS}"
-REPORT_MODELS = "haiku,codex:gpt-6-luna"
+REPORT_MODELS = "haiku,codex:luna"
 DEFAULT_EFFORTS = "low,high"
 # ORDER AND FAIL-FAST. Straker, 13 Sep 2026 PT, after a day in which every red
 # matrix kept running its remaining stages on combinations that were going to
@@ -138,8 +140,7 @@ DEFAULT_EFFORTS = "low,high"
 MODEL_COST = {"haiku": 1, "sonnet": 3, "opus": 6, "fable": 12,
               # Codex runs come off the ChatGPT plan's Codex limits, not
               # dollars; ordered by OpenAI list price relative to the above.
-              "codex:gpt-6-luna": 0.5, "codex:gpt-6.1-terra": 1.5,
-              "codex:gpt-6.2-sol": 3, "codex:gpt-6.2-astra": 12}
+              "codex:luna": 0.5, "codex:terra": 1.5, "codex:sol": 3, "codex:astra": 12}
 EFFORT_COST = {"low": 1.0, "medium": 1.4, "high": 1.7}
 GATE_MODEL = "sonnet"       # the default for a single-model run and for regrades
 DEFAULT_EFFORT = "low"      # the default for a single run (--efforts '')
@@ -451,9 +452,21 @@ def evals_matrix(args):
     if probs:
         say("clis", "FAIL", "; ".join(probs))
         return 2                       # nothing could run: unreachable, never a pass
+    named = models
+    try:
+        resolved = resolve_codex(named, CODEX)
+    except ValueError as e:
+        say("clis", "FAIL", str(e))
+        return 2
+    for a, b in zip(named, resolved):
+        if a != b:
+            print(f"  {a} is {b[len('codex:'):]}, the newest this codex CLI offers")
+    models = list(dict.fromkeys(resolved))
     say("clis", "PASS", "the CLIs every model in the matrix needs are present, logged in, and carry the flags used")
     efforts = [x.strip() for x in (args.efforts or "").split(",") if x.strip()] or [args.effort]
     report = {x.strip() for x in (args.report_models or "").split(",") if x.strip()}
+    # `codex:luna` covers whichever Luna runs, resolved or named in full.
+    report |= {m for m in models if family_key(m) in report}
     combos = sorted(((m, e) for m in models for e in efforts), key=matrix_cost)
     # Astra runs after everything, report models included (Straker, 28 Nov 2026
     # PT: "Make sure Astra runs last so as not to burn through all of my
@@ -487,6 +500,11 @@ def evals_matrix(args):
     return worst
 
 
+def family_key(model):
+    """codex:gpt-6.2-sol -> codex:sol, the name the tables above use."""
+    return f"codex:{codex_family(model)}" if is_codex(model) else model
+
+
 def matrix_cost(combo):
     """Sort key: Claude before Codex, then cheapest combination first.
     Unknown models sort last within their family. Claude first is Straker's,
@@ -495,7 +513,7 @@ def matrix_cost(combo):
     the matrix before any Codex credit is spent."""
     m, e = combo
     return (m.startswith("codex:"),
-            MODEL_COST.get(m, max(MODEL_COST.values()) + 1) * EFFORT_COST.get(e, 1.5), m, e)
+            MODEL_COST.get(family_key(m), max(MODEL_COST.values()) + 1) * EFFORT_COST.get(e, 1.5), m, e)
 
 
 def stage_official(args):

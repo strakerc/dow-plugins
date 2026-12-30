@@ -16,15 +16,19 @@ no second copy of any skill. Keep the two manifests' names, descriptions and
 versions in step (`scripts/release.mjs` bumps both). The skill footer gives the
 connector fix for both apps.
 
-**The eval matrix covers Codex too** (same date). A model named `codex:<slug>`
-runs through `codex exec` instead of `claude -p`, with the same cases, mocks
+**The eval matrix covers Codex too** (same date). A model named `codex:<family>`
+(or `codex:<slug>`) runs through `codex exec` instead of `claude -p`, with the same cases, mocks
 and graders; a Codex read of a `SKILL.md` counts as the skill firing
 (`run_headless.py`, "codex"). The judge is still Claude. The defaults in
-`regress.py` add the newest model of each Codex family: `gpt-6.2-sol`
-(priced like Sonnet), `gpt-6.1-terra` and `gpt-6-luna`. Luna is report-only,
+`regress.py` add the newest model of each Codex family: `codex:sol`
+(priced like Sonnet), `codex:terra` and `codex:luna`. **No version is
+pinned** (Straker, 29 Dec 2026 PT): each run looks the family up in what the
+codex CLI offers (`codex debug models`), prints the version it got, and stops
+if it cannot tell. A new version has no passes, so its first run covers every
+case, under Relevant too. Keep the laptop's codex CLI up to date. Luna is report-only,
 as haiku is (Straker: "the lowest tier model is report-only, but the others
 block"). **The two flagships, `fable` (the CLI alias, so always the newest
-Fable) and `gpt-6.2-astra` (priced like Fable), are opt-in** (Straker, same
+Fable) and `codex:astra` (priced like Fable), are opt-in** (Straker, same
 evening: "If cost is an issue, have Fable and Astra be opt-in"): `--premium`
 or `DOW_EVAL_PREMIUM=1`, and when they run they gate. The push question
 below asks about them every time. Both CLIs are dependencies
